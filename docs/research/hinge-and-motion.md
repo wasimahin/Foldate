@@ -167,7 +167,8 @@ Fold 8 projects:
 
 Sensor research:
 - [CDGDG/duo-fold-effect](https://github.com/CDGDG/duo-fold-effect): public sensor 0/90/180; Samsung sensor 65686 behind `SSENSOR`.
-- [TheSigaro/fold-lid-shim](https://github.com/TheSigaro/fold-lid-shim): Fold 7; `SSENSOR` closed even to the shell; device-state requests from an app through the hidden `DeviceStateManager` API from a transparent foreground activity, no root or Shizuku. On the Fold 7 (SM-F966B, Android 16) an app may request only `CLOSED` (rear display); `OPENED` is refused with a SecurityException, even though every state is listed as `app_accessible=true`. So Early wake from a plain app is very likely blocked on the Fold 8 too (to confirm on the owner's phone).
+- [TheSigaro/fold-lid-shim](https://github.com/TheSigaro/fold-lid-shim): Fold 7; `SSENSOR` closed even to the shell; device-state requests from an app through the hidden `DeviceStateManager` API from a transparent foreground activity, no root or Shizuku. On the Fold 7 (SM-F966B, Android 16) an app may request only `CLOSED` (rear display); `OPENED` is refused with a SecurityException, even though every state is listed as `app_accessible=true`. That holds for the API, but the `cmd device_state` shell command works from apps (see "No-setup Early wake and
+Liquid glass").
 - [mentoster/flip7-angle-lab](https://github.com/mentoster/flip7-angle-lab): estimating the angle from public sensors with ML (Flip 7).
 - [andrew-malitchuk/axiom-sdk](https://github.com/andrew-malitchuk/axiom-sdk): public hinge sensor as a Kotlin Flow.
 
@@ -196,7 +197,8 @@ paused halfway, stopped at 90°, flat on a table, from a sleeping cover screen),
 
 **Asking for the inner screen** (Lab > Ask now, OPENED, from the cover screen with Foldate on top): refused with
 `SecurityException: Permission required to request device state ... Neither user ... nor current process has
-android.permission.CONTROL_DEVICE_STATE`. Early wake needs shell access (Shizuku or the bridge).
+android.permission.CONTROL_DEVICE_STATE`. The shell command route does work from a normal app, though: see "No-setup
+Early wake and Liquid glass" below.
 
 **Estimating the angle**
 
@@ -210,3 +212,151 @@ The paced method: after TENT, the time to OPENED gives the opening speed (80° o
 from 92° at that speed, holds at 172° until the sensor reports 180, and a fold (the sensor's 90 while open) moves
 down from 125° at the speed of the last unfold. In this recording a user's fold speed tracked their unfold speed
 closely, which took the fold error from 35° (fixed speed) to 9°. See `HingeTracker`.
+
+## First beta test on the Fold 8 (2026-12-12)
+
+The owner saw no animation with or without Shizuku on 0.4.0-lab. What the phone's log showed, and what changed:
+
+- **Shizuku on:** TENT and OPENED arrived, but Foldate never attached its animation window. R8 had shrunk
+  `ShellService` (the class Shizuku starts by name in its own process) to an empty class, so the helper never
+  answered. Fixed with a keep rule; the release APK now keeps its constructor and methods.
+- **No setup:** the animation windows did attach, but the reveal ran over 18–90° while the inner screen only came on
+  at about 94–105° (from the cover screen, plus the 240 ms hold), so it jumped straight to fully revealed. When the
+  inner screen comes on past the end of the reveal range, the reveal now runs from that angle over the next 50° (and
+  at least 450 ms). Replaying the owner's hinge log through the public sensor model: every unfold from the cover
+  screen is partly revealed for about 430 ms and done 0.8 s after the switch.
+- **Opening from sleep:** One UI commits OPENED at about 5°, not 92°. The tracker treated it as 92° and paced to
+  172°, so the sensor's opening 90 then looked like a fold. It now starts such an opening low, paces it by the time
+  to the sensor's 90, and reads each sensor value by the one before it (90 after 180 is a fold, 90 after 0 an
+  opening; the first reading after registering is only a position).
+- Slow no-setup unfolds that sit in TENT get 10 s instead of 2.5 s before Foldate gives up on the switch.
+
+## No-setup Early wake and Liquid glass (2026-12-12)
+
+**Feedback:** without Shizuku the animation was too slow to enjoy. The owner's log showed why: in no-setup mode the
+inner screen came on when One UI committed OPENED, at 93–98°, 0.9–2.35 s into the opening, and the reveal finished
+0.6–0.8 s after that. With Shizuku, Early wake had the inner screen on about 150 ms after TENT.
+
+**Any app can switch screens with the shell command.** The Lab's earlier test asked through
+`DeviceStateManager.requestState`, which needs `CONTROL_DEVICE_STATE` unless the app is on top and the state is
+app-requestable, so it was refused. But `DeviceStateManagerService` also takes shell commands (`cmd device_state`),
+and in AOSP its `onShellCommand` checks neither the caller's uid nor a permission. `DeviceStateManagerShellCommand`
+then clears the calling identity and makes the request from system_server itself. So `cmd device_state state <id>`
+works from a normal app. Two open-source projects rely on this on Samsung foldables:
+[Gustash/Re-Flex](https://github.com/Gustash/Re-Flex) (which lists the Z Fold 8) and
+[eiyooooo/Fold_Switcher](https://github.com/eiyooooo/Fold_Switcher) ("user mode", out of the box on most devices).
+Both run `cmd device_state state N` from the app's own process. Facts only, no code taken.
+
+What Foldate does with it (`StateSwitch`, `StandardLink`):
+- It sends the shell command straight to the `device_state` service over Binder (the same transaction `cmd`
+  makes), which takes a few ms. Running `/system/bin/cmd` is the fallback. A probe (`print-state`) at start picks
+  the route or turns Early wake off.
+- The request belongs to system_server, so it outlives Foldate. Foldate writes "I made a request" to storage
+  before asking, resets at start if that's set (after a crash), and only ever resets its own request, never
+  another app's. The phone cancels requests when it closes (seen with Shizuku on the Fold 8).
+- While Foldate holds OPENED, the committed state stays OPENED, so "One UI caught up" can't come from commits.
+  Foldate reads the hinge's own base state (`DeviceStateManagerGlobal.mLastReceivedInfo.baseState`) each frame
+  while holding, and lets go as soon as One UI would have switched by itself (OPENED or HALF_OPENED).
+- With no exact angle, it never lets go as "fully open" before the estimate reaches 179°.
+- From TENT the estimate now moves on at the last opening's pace (up to 50°) instead of waiting for the sensor's
+  90, so the animation follows the hand from the first moment.
+
+Checked on the Fold emulator (Android 17): the binder route answers in 4 ms as the app's own uid, `state 1` then
+shows `Override Request active: true`, and `state reset` clears it. A replay of the owner's hinge log with Early
+wake on: the inner screen comes on 190 ms after TENT on every opening from the cover screen, and the animation
+follows the hand for 1.6–2.7 s. Still to confirm on the Fold 8 itself.
+
+**Liquid glass.** Sources read for techniques: Kube's and Prismal's write-ups on liquid glass rendering, Haze's
+liquid-glass effect, [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) and
+[bunkaich/Folduo](https://github.com/bunkaich/Folduo) (MIT; an AGSL fold shader over screen captures, with
+Shizuku). The common recipe: a signed-distance shape, a height profile across the rim (a squircle bevel), normals
+from its slope, refraction by Snell's law with a slightly different index per color, then Fresnel and specular
+light. An app's overlay can't read other apps' pixels without screen capture, so Foldate can't bend the image
+behind the glass. It uses the system's live blur behind the slabs and carries the look with light: a squircle
+bevel lit by Blinn-Phong specular and Fresnel, a light angle that follows the reveal, a glint along the edge, a
+slight color split at the rim, a darker band where a lens would bend light away, and a soft glow past each edge.
+Speed adds light: the faster the slabs move, the brighter the specular and glint.
+
+**Blur in step with the frame.** Glass panes used to be separate windows that the window manager moved each frame.
+On the emulator the panes trailed the edge glow drawn in the main window by about 90 px. Android's public window
+blur is built on a hidden `BackgroundBlurDrawable` that a window's `ViewRootImpl` hands out, and the system applies
+its blur region in the same frame as the drawing. SystemUI blurs moving panels this way. Foldate now draws each
+pane's blur region and glass in its one animation window, so the glass, its light and the blur move together and
+no window moves. If a phone doesn't offer it, Foldate falls back to a window per pane.
+
+## Liquid glass as a material (2026-12-12)
+
+**Feedback:** liquid glass should be a switch that works with every animation (changing the tint, not the motion),
+animations should be customizable down to fully custom ones, and the glass didn't look good.
+
+**What high-quality liquid glass is made of.** Sources:
+[Apple, Meet Liquid Glass (WWDC25)](https://developer.apple.com/videos/play/wwdc2025/219/),
+[Kube, Liquid Glass in the browser](https://kube.io/blog/liquid-glass-css-svg/),
+[Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) (its AGSL shaders, read for technique
+and values only) and [1ar.io, How Liquid Glass works](https://1ar.io/updates/how-liquid-glass-works).
+- Lensing is the defining property: a convex edge bends the content behind it. Kube models the rim as a squircle
+  profile, `y = (1 - (1 - x)^4)^(1/4)`, and bends light by Snell's law (n = 1.5); Kyant displaces by a circle map
+  of the depth into the rim.
+- Light is thin and crisp. Kyant's default highlight is a 0.5 dp white line at half opacity, added on top, angled
+  at 45°; Kube's rim light depends on the angle between the edge's normal and a fixed light, at 20–50% opacity.
+- The body is barely tinted: Kyant's bars use about 40% of near-white (light) or near-black (dark) over a small
+  blur, plus a saturation boost. Apple's Clear glass needs a dimming layer; Regular adapts.
+- Glass materializes and dematerializes by its lensing and light, not by fading; highlights travel round the
+  shape as it moves; bigger glass looks thicker, with deeper shadows.
+
+**What Foldate can do.** An overlay can't read the app behind it, so there's no true lensing or saturation boost.
+What it can do: the system's blur behind exact shapes, and light and shade drawn over it. So the glass sells
+itself with a light tint, a crisp rim brightest toward the light, a fainter bounced line inside, a sheen and a
+brighter bevel near the edge, and a hairline of shade plus a soft shadow just outside. The hairline matters: over
+a light app, white light alone disappears, and the shade is what draws the edge. The light angle moves with the
+reveal, and speed adds light.
+
+**One geometry for every animation** (`Reveal`). Each animation, built-in or custom, is described at each moment as
+rounded rectangles (pieces) or the screen minus one rounded rectangle (an opening, such as Iris's circle or
+Stretch's pill). From that one description come both the blur regions and the shader's input, so glass works with
+all of them, and glass changes only the material. Openings are blurred around in strips (concave corners cut into
+strips that stay outside the curve), about 150 regions at most; soft circles get three rings of increasing blur.
+Pieces run on past the screen wherever they shouldn't show an edge, so every edge the shader sees is a real one.
+On the emulator, a frame with 152 regions composed without trouble; the Fold 8 is still to be checked.
+
+**Blur was a frame late, or missing.** Reading AOSP's `BackgroundBlurDrawable`: the radius and corners of every
+region are copied in a pre-draw listener, and only the positions come from the drawing itself. Foldate set radius
+and corners inside `onDraw`, after that copy, so each frame went out with the previous frame's regions, and a
+held frame never got its blur. Its probe drawable also stayed registered. Now the regions are set up before the
+frame and only drawn in `onDraw`, and unused regions get radius 0, which takes them off the list. On the emulator a
+held frame now shows its blur (SurfaceFlinger lists the expected regions).
+
+**One UI doesn't blur other apps' windows for apps.** On the owner's Fold 8 (December 12, 2026),
+`ro.surface_flinger.supports_background_blur` is 0 (and `ro.launcher.blur.appLaunch` is 0), so Android's
+cross-window blur ([Window blurs](https://source.android.com/docs/core/display/window-blurs)) is off and
+`WindowManager.isCrossWindowBlurEnabled` is false. This matches a
+[Samsung developer forum thread](https://forum.developer.samsung.com/t/why-does-oneui-not-support-crosswindowblur/34386).
+One UI still blurs its own layers (SurfaceFlinger lists `LockscreenShortcutBlur` from SystemUI) through Samsung's
+own API, which isn't part of Android. The in-app preview blurs only when the phone will, so it never promises a
+look the phone can't draw.
+
+## One UI's own blur, and glass like water (2026-12-12)
+
+**Samsung's blur works from an app.** One UI's `android.view.SemBlurInfo` and `View.semSetBlurInfo` are hidden
+APIs, reachable once exempted from Android's hidden-API checks (the same way
+[igorcv88/OneUILiquidGlass](https://github.com/igorcv88/OneUILiquidGlass) and
+[EnesCevikdogan/OneGlassBoard](https://github.com/EnesCevikdogan/OneGlassBoard) use them; facts only, no code
+taken). On the owner's Fold 8 (One UI 9.0, SDK 37) the builder takes a mode (window, captured window or canvas),
+and the window mode blurs what's behind a view, with a radius, background color and corner radius. Foldate gives
+each blurred region of the glass its own transparent child view in the overlay window, placed and sized every frame;
+live unfolds on the phone log "glass blur: One UI's blur". It follows battery saver and Reduce transparency, as
+Android's own blur does, and falls back to tint when they're on. The Lab tab has a button to try each blur.
+
+**Glass, not frosted panels.** The first glass looked like blur with a bright outline. Apple's glass
+([WWDC25 219](https://developer.apple.com/videos/play/wwdc2025/219/); [Kube](https://kube.io/blog/liquid-glass-css-svg/);
+[1ar.io](https://1ar.io/updates/how-liquid-glass-works)) is clear in the middle and does its work at the edges, where
+thick glass bends the light. So now:
+- The body barely blurs by default. **Frost** is a slider (blur grows with its square and a bit, so the clear end
+  has room), replacing Clear, Regular and Frosted, which carry over as 0.08, 0.3 and 1.
+- Along each edge that shows on screen, two strips of stronger blur sit beside the body (not over it: overlapping
+  regions have no promised order), so the image smears where the bezel would bend it.
+- The shader lights the edges from a point light that swings round as the phone opens: a bright rim, a hot spot
+  facing the light, a fainter inner line, a crest along the bevel, haze rising toward the rim, a thin line of shade
+  inside it, and a faint cool/warm fringe at the rim. With a **Colorless** edge the light is white; with a colored
+  edge it's tinted half way.
+- Unfolding now defaults to glass Doors with a colorless edge.

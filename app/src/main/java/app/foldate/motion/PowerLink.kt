@@ -35,6 +35,9 @@ interface PowerLink {
     /** Whether this link can switch screens (Early wake). The no-setup link can't. */
     val canSwitchScreens: Boolean get() = true
 
+    /** Whether the angle lines are measured. The no-setup link estimates them between checkpoints. */
+    val exactAngle: Boolean get() = true
+
     fun start(listener: Listener)
     fun run(command: DeviceStateCommand, onResult: ((rc: Int, output: String) -> Unit)? = null)
     fun note(text: String) = Unit

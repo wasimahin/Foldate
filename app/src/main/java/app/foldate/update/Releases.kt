@@ -54,6 +54,12 @@ object Releases {
         return core.split('.').map { it.toIntOrNull() ?: 0 } to pre
     }
 
+    /** The updater only talks to GitHub, over HTTPS. */
+    fun trusted(url: String): Boolean {
+        val host = runCatching { java.net.URI(url) }.getOrNull()?.takeIf { it.scheme == "https" }?.host ?: return false
+        return host == "github.com" || host == "api.github.com" || host.endsWith(".githubusercontent.com")
+    }
+
     /** Parses GitHub's `/releases` list and returns the newest release newer than [installed], or null. */
     fun pickUpdate(json: String, installed: String, includeBeta: Boolean): Release? =
         parse(json)

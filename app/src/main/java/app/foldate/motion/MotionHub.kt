@@ -9,6 +9,7 @@ import app.foldate.power.BoostState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** Where live mode reads the hinge from. */
 enum class LinkKind(val label: String) { STANDARD("No setup"), SHIZUKU("Shizuku boost"), BRIDGE("Mac bridge (test build)") }
@@ -21,6 +22,8 @@ data class LiveStatus(
     val feed: String = "",
     val states: String = "",
     val earlyWake: String = "",
+    /** The feed can switch screens, so Early wake can run. */
+    val canSwitch: Boolean = false,
     val overlayFlag: String = "",
     val error: String? = null,
 )
@@ -35,8 +38,9 @@ class MotionHub(private val context: Context, val boost: Boost) {
     private val _reports = MutableStateFlow<List<MotionReport>>(emptyList())
     val reports: StateFlow<List<MotionReport>> = _reports.asStateFlow()
 
+    /** Atomic: the main, motion and feed threads all change the status. */
     fun setStatus(change: (LiveStatus) -> LiveStatus) {
-        _status.value = change(_status.value)
+        _status.update(change)
     }
 
     fun setReports(list: List<MotionReport>) {

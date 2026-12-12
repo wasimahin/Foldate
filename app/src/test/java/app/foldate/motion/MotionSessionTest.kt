@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 private val SAMSUNG = mapOf("CLOSED" to 0, "TENT" to 1, "HALF_OPENED" to 2, "OPENED" to 3)
@@ -250,6 +251,67 @@ private fun ramp(from: Int, to: Int, at: Long, step: Int = 11, gapMs: Long = 147
         out += t to d
         d += step
         t += gapMs
+    }
+    return out
+}
+
+/**
+ * What no-setup mode makes of a recorded log: the same screen-state commits, and [HingeTracker]'s estimate in
+ * place of the measured angle. The estimate is driven by the public hinge sensor as the Lab measured it on the
+ * Fold 8: it reports only 0, 90 and 180, and late (90 at about 60° opening and 125° folding, 180 at about 170°, 0
+ * at about 10°). Policy lines aren't visible to a plain app, so they're dropped.
+ */
+private fun noSetupEvents(
+    events: List<Pair<Long, HingeSignal>>,
+    start: String,
+    early: Boolean = false,
+): List<Pair<Long, HingeSignal>> {
+    var lastNatural = start
+    val tracker = HingeTracker()
+    val out = mutableListOf<Pair<Long, HingeSignal>>()
+    val first = events.first().first
+    tracker.startAt(start, first)
+    var real = if (start == "CLOSED") 0 else 180
+    var sensor = if (start == "CLOSED") 0f else 180f
+    var sent = tracker.angle.roundToInt()
+    var i = 0
+    for (t in first..events.last().first + 3_000) {
+        while (i < events.size && events[i].first == t) {
+            when (val sig = events[i++].second) {
+                is HingeSignal.Commit -> {
+                    // With Early wake, an opening from the cover screen is held at OPENED from TENT on, so One UI's
+                    // own OPENED shows only as the hinge's base state (a policy line), as StandardLink reports it.
+                    val held = early && lastNatural == "TENT" && (sig.name == "OPENED" || sig.name == "HALF_OPENED")
+                    if (!held) out += t to sig
+                    if (early) out += t to HingeSignal.Policy(sig.id, "baseState")
+                    lastNatural = sig.name
+                    tracker.onCommit(sig.name, t)
+                }
+                is HingeSignal.Angle -> {
+                    val prev = real
+                    real = sig.degrees
+                    val next = when {
+                        // The log writes a sample only every 11° or so, so a hand resting at 170°+ may show 166°.
+                        real > prev && real >= 166 -> 180f
+                        real > prev && real >= 60 && sensor == 0f -> 90f
+                        real < prev && real <= 10 -> 0f
+                        real < prev && real <= 125 && sensor == 180f -> 90f
+                        else -> sensor
+                    }
+                    if (next != sensor) {
+                        sensor = next
+                        tracker.onHinge(next, t)
+                    }
+                }
+                else -> Unit
+            }
+        }
+        if (t % 20 == 0L) tracker.tick(t)
+        val a = tracker.angle.roundToInt()
+        if (a != sent) {
+            sent = a
+            out += t to HingeSignal.Angle(a)
+        }
     }
     return out
 }
@@ -714,36 +776,175 @@ class MotionSessionTest {
     }
 
     @Test
-    fun glassPanesSlideAndClear() {
-        val w = 2448f
-        val h = 1848f
-        val blur = Glass.panes(VeilStyle.BLUR, SweepFrom.LEFT, w, h, 0f, vertical = true, blurWorks = true).single()
-        assertEquals(w, blur.width, 0.1f)
-        assertEquals(Glass.maxBlurPx(w, h), blur.blurPx, 0.1f)
-        val half = Glass.panes(VeilStyle.BLUR, SweepFrom.LEFT, w, h, 0.5f, vertical = true, blurWorks = true).single()
-        assertTrue(half.blurPx < blur.blurPx * 0.5f && half.blurPx > 0f)
-        assertTrue(Glass.panes(VeilStyle.BLUR, SweepFrom.LEFT, w, h, 1f, vertical = true, blurWorks = true).isEmpty())
-
-        val sweep = Glass.panes(VeilStyle.BLUR_SWEEP, SweepFrom.RIGHT, w, h, 0.5f, vertical = true, blurWorks = true).single()
-        assertTrue("slides off to the left", sweep.left < 0f)
-        assertEquals(Side.RIGHT, sweep.lead)
-
-        val doors = Glass.panes(VeilStyle.FROSTED_DOORS, SweepFrom.LEFT, w, h, 0.5f, vertical = true, blurWorks = true)
-        assertEquals(2, doors.size)
-        assertTrue(doors[0].left < 0f && doors[1].left > w / 2f)
-        val flat = Glass.panes(VeilStyle.FROSTED_DOORS, SweepFrom.LEFT, 1248f, 1972f, 0.5f, vertical = false, blurWorks = true)
-        assertTrue("split across the other way", flat[0].top < 0f && flat[1].top > 1972f / 2f)
-        val noBlur = Glass.panes(VeilStyle.BLUR, SweepFrom.LEFT, w, h, 0f, vertical = true, blurWorks = false).single()
-        assertTrue("a stronger tint stands in for blur", noBlur.tint > blur.tint * 2f)
-        assertTrue(Glass.panes(VeilStyle.DOORS, SweepFrom.LEFT, w, h, 0f, vertical = true, blurWorks = true).isEmpty())
-    }
-
-    @Test
     fun edgeColorsRoundTrip() {
         for (e in listOf(EdgeColor.Theme, EdgeColor.None, EdgeColor.Custom(0xFF123456.toInt()), EdgeColor.Custom(0x80FFFFFF.toInt()))) {
             assertEquals(e, EdgeColor.decode(e.encode()))
         }
         assertNull(EdgeColor.decode("nonsense"))
+    }
+
+
+    // ── No-setup mode ────────────────────────────────────────────────────────
+
+    @Test
+    fun revealSpanStartsWhereTheHingeIsWhenTheScreenComesOnLate() {
+        assertEquals(18f..90f, revealSpan(15f, RevealRange.MIDDLE))
+        assertEquals(18f..90f, revealSpan(60f, RevealRange.MIDDLE))
+        assertEquals(18f..90f, revealSpan(85f, RevealRange.MIDDLE))
+        assertEquals(95f..145f, revealSpan(95f, RevealRange.MIDDLE))
+        assertEquals(25f..120f, revealSpan(100f, RevealRange.LATE))
+        assertEquals(130f..160f, revealSpan(130f, RevealRange.MIDDLE))
+        assertEquals(155f..175f, revealSpan(155f, RevealRange.MIDDLE))
+        assertEquals(0f, revealBetween(130f, 130f, 160f))
+        assertEquals(1f, revealBetween(160f, 130f, 160f))
+        assertEquals(0f, timedReveal(0))
+        assertEquals(1f, timedReveal(LATE_REVEAL_MS))
+    }
+
+    @Test
+    fun noSetupUnfoldsRevealOverTheRestOfTheMovement() {
+        // One UI switches at OPENED (about 92°); on the Fold 8 the inner screen took over about 80 ms later.
+        val events = noSetupEvents(logcatEvents("fold8-hinge-log-2026-12-10.txt"), "CLOSED")
+        val sim = Sim(MotionSettings(earlyWake = false), switchMs = 80)
+        sim.session.estimated = true
+        sim.run(events, awake = { true })
+        println("no-setup replay of the hinge log:")
+        sim.session.reports.reversed().forEach { println("  #${it.number} ${it.summary()}") }
+        val unfolds = sim.session.reports.reversed().filter { !it.fold }
+        assertEquals("six unfolds", 6, unfolds.size)
+        assertTrue("no early wake", sim.actions.none { it.second == WakeAction.Request })
+        for (r in unfolds) {
+            assertNotNull("#${r.number}: the inner screen took over", r.switchMs)
+            assertNotNull("#${r.number}: fully revealed", r.clearMs)
+        }
+        // Each reveal is a visible animation on the inner screen, not a jump: it spends a while part-revealed.
+        val switches = sim.innerChanges.filter { it.second }.map { it.first }
+        assertEquals(6, switches.size)
+        for (at in switches) {
+            val after = sim.frames.filter { it.first in at..at + 3_000 && it.second.visible }
+            val partial = after.filter { it.second.progress in 0.03f..0.97f }
+            val ms = if (partial.isEmpty()) 0 else partial.last().first - partial.first().first
+            val done = after.firstOrNull { it.second.progress >= 0.99f }?.first?.minus(at)
+            println("unfold switched at $at: covered on the inner screen, then revealed over $ms ms, done +$done ms")
+            assertTrue("starts covered on the inner screen", after.first().second.progress <= 0.03f)
+            assertTrue("revealed over at least 0.2 s ($ms)", ms >= 200)
+            // From the cover screen the switch is late and the reveal quick; from sleep the screen comes on at
+            // about 5° and the reveal follows the whole opening.
+            assertTrue("done within 2.5 s of the switch ($done)", done != null && done <= 2_500)
+        }
+        assertSmooth(sim, "no-setup unfolds")
+    }
+
+    @Test
+    fun noSetupEarlyWakeLightsTheInnerScreenAsTheOpeningStarts() {
+        val events = noSetupEvents(logcatEvents("fold8-hinge-log-2026-12-10.txt"), "CLOSED", early = true)
+        val sim = Sim(MotionSettings(earlyWake = true), switchMs = 80)
+        sim.session.estimated = true
+        sim.run(events, awake = { true })
+        println("no-setup with Early wake:")
+        sim.session.reports.reversed().forEach { println("  #${it.number} ${it.summary()}") }
+        val tents = events.filter { (it.second as? HingeSignal.Commit)?.name == "TENT" }.map { it.first }
+        val requests = sim.actions.filter { it.second == WakeAction.Request }.map { it.first }
+        val releases = sim.actions.mapNotNull { (t, a) -> (a as? WakeAction.Release)?.let { t to it.reason } }
+        println("TENT at $tents, requests at $requests, releases $releases")
+        assertEquals("one request per opening from the cover screen", tents.size, requests.size)
+        for (tent in tents) {
+            val on = sim.innerChanges.firstOrNull { it.second && it.first >= tent }?.first
+            assertTrue("inner screen within 0.2 s of TENT (${on?.minus(tent)})", on != null && on - tent <= 200)
+            // The animation follows the opening instead of jumping: it spends a while part-revealed.
+            val after = sim.frames.filter { it.first in on!!..on + 3_000 && it.second.visible }
+            val partial = after.filter { it.second.progress in 0.03f..0.97f }
+            val ms = if (partial.isEmpty()) 0 else partial.last().first - partial.first().first
+            println("opening at $tent: inner screen +${on!! - tent} ms, part-revealed for $ms ms")
+            assertTrue("follows the hand for at least 0.3 s ($ms)", ms >= 300)
+        }
+        assertTrue("every request let go", releases.size >= requests.size)
+        assertTrue("let go when One UI caught up", releases.count { it.second == "One UI caught up" } >= tents.size - 1)
+        assertSmooth(sim, "no-setup Early wake")
+    }
+
+    @Test
+    fun anEstimatedAngleNeverLetsGoAsFullyOpen() {
+        val w = EarlyWake().apply { estimated = true }
+        val out = mutableListOf<WakeAction>()
+        w.start("CLOSED")
+        w.onCommit("TENT", 0, coverAwake = true, out)
+        w.tick(100, out)
+        assertEquals(listOf<WakeAction>(WakeAction.Request), out)
+        out.clear()
+        w.onAngle(172, 600, out)
+        assertTrue("the estimate's 172 isn't fully open", out.isEmpty())
+        w.onAngle(180, 900, out)
+        assertEquals(listOf<WakeAction>(WakeAction.Release("fully open")), out)
+    }
+
+    @Test
+    fun halfOpenedCountsAsOneUiCatchingUp() {
+        val w = EarlyWake()
+        val out = mutableListOf<WakeAction>()
+        w.start("CLOSED")
+        w.onCommit("TENT", 0, coverAwake = true, out)
+        w.tick(100, out)
+        out.clear()
+        w.onPolicy(2, openedId = 3, closedId = 0, out = out, halfId = 2)
+        assertEquals(listOf<WakeAction>(WakeAction.Release("One UI caught up")), out)
+    }
+
+    @Test
+    fun noSetupFoldsCoverBeforeThePhoneCloses() {
+        val events = noSetupEvents(logcatEvents("fold8-hinge-log-2026-12-10.txt"), "CLOSED")
+        val sim = Sim(MotionSettings(earlyWake = false), switchMs = 80)
+        sim.session.estimated = true
+        sim.run(events, awake = { true })
+        var covered = 0
+        for ((t, isInner) in sim.innerChanges) {
+            if (isInner) continue
+            val before = sim.frames.lastOrNull { it.first < t && it.second.visible } ?: continue
+            if (before.first < t - 100) continue
+            val shown = sim.frames.filter { it.first in t - 3_000 until t && it.second.visible && it.second.motion == Motion.FOLDING }
+            println("fold closed at $t: covering for ${t - shown.first().first} ms, ${"%.0f".format(before.second.progress * 100)}% revealed at the switch")
+            assertTrue("covered when the cover screen took over at $t (${before.second.progress})", before.second.progress <= 0.03f)
+            assertTrue("the cover was seen on the inner screen first", t - shown.first().first >= 200)
+            covered++
+        }
+        assertEquals("every fold covered the switch (the log has five)", 5, covered)
+    }
+
+    @Test
+    fun readingsAsTheHingeSettlesAfterClosingDoNotStartAnOpening() {
+        // A sensor that reports every angle: CLOSED comes at 20°, then 8° and 0° as the hinge settles.
+        val ev = syntheticFold(200L to 140, 300L to 80, 400L to 20, closeAt = 410).toMutableList()
+        ev += 450L to HingeSignal.Angle(8)
+        ev += 500L to HingeSignal.Angle(0)
+        // Then a real opening two seconds later.
+        ev += 2_500L to HingeSignal.Commit(2, "HALF_OPENED")
+        ramp(10, 180, 2_500, step = 15, gapMs = 60).forEach { ev += it.first to HingeSignal.Angle(it.second) }
+        ev += 2_800L to HingeSignal.Commit(3, "OPENED")
+        // The phone locks as it closes (which ends the fold at once) and is unlocked again before it opens.
+        val sim = Sim(MotionSettings(earlyWake = false))
+        sim.run(ev.sortedBy { it.first }, start = "OPENED", allowed = { it < 405 || it >= 2_400 })
+        val reports = sim.session.reports.reversed()
+        println("settling: " + reports.joinToString(" | ") { it.summary() })
+        assertEquals("one fold, then one unfold", listOf(true, false), reports.map { it.fold })
+        assertTrue("the unfold began with the real opening, not the settling (${reports[1].switchMs})", reports[1].switchMs!! < 500)
+        assertTrue("and it was drawn", sim.frames.any { it.first > 2_500 && it.second.visible })
+    }
+
+    @Test
+    fun noSetupSlowUnfoldStillAnimates() {
+        // 4.7 s from the lid switch to fully open: One UI switches about 2.6 s in, after the old 2.5 s wait.
+        val real = ramp(4, 170, 1_000, step = 6, gapMs = 170)
+        val ev = synthetic(*real.toTypedArray()).toMutableList()
+        val opened = real.first { it.second >= 92 }.first
+        ev += opened to HingeSignal.Commit(3, "OPENED")
+        val sim = Sim(MotionSettings(earlyWake = false), switchMs = 80)
+        sim.session.estimated = true
+        sim.run(noSetupEvents(ev.sortedBy { it.first }, "CLOSED"))
+        val r = sim.session.reports.single()
+        println("slow unfold: ${r.summary()}")
+        assertTrue("took over after 2.5 s (${r.switchMs})", r.switchMs!! > 2_500)
+        assertNotNull("fully revealed", r.clearMs)
+        assertTrue(sim.frames.any { it.second.visible && it.second.progress in 0.2f..0.8f })
     }
 
     /**

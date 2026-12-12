@@ -116,7 +116,32 @@ fun foldTopFor(angle: Float, shown: Float, range: RevealRange): Float {
 }
 
 /** Hinge angle to reveal progress, 0 to 1. Eased so the reveal starts promptly and settles gently. */
-fun revealFor(angle: Float, range: RevealRange): Float {
-    val x = ((angle - range.fromDeg) / (range.toDeg - range.fromDeg)).coerceIn(0f, 1f)
+fun revealFor(angle: Float, range: RevealRange): Float = revealBetween(angle, range.fromDeg, range.toDeg)
+
+/** Hinge angle to reveal progress over [from]..[to], eased like [revealFor]. */
+fun revealBetween(angle: Float, from: Float, to: Float): Float {
+    val x = ((angle - from) / (to - from).coerceAtLeast(1f)).coerceIn(0f, 1f)
     return 1f - (1f - x).pow(1.5f)
 }
+
+/**
+ * The hinge range an unfold reveals over, fixed when the inner screen is ready. Normally the chosen [range]. When
+ * the screen came on after the range ended (no Early wake: One UI switches at about 92°), the reveal starts
+ * where the hinge is and runs on towards fully open, so there's still a stretch of the hand's movement to follow.
+ */
+fun revealSpan(readyDeg: Float, range: RevealRange): ClosedFloatingPointRange<Float> {
+    if (readyDeg < range.toDeg) return range.fromDeg..range.toDeg
+    val to = maxOf(range.toDeg, minOf(readyDeg + LATE_SPAN_DEG, LATE_END_DEG), readyDeg + MIN_SPAN_DEG)
+    return readyDeg..to
+}
+
+/** No-setup mode's floor under a late reveal: eased out over [LATE_REVEAL_MS], whatever the estimate does. */
+fun timedReveal(sinceMs: Long): Float {
+    val x = (sinceMs / LATE_REVEAL_MS.toFloat()).coerceIn(0f, 1f)
+    return 1f - (1f - x).pow(2f)
+}
+
+private const val LATE_SPAN_DEG = 50f
+private const val LATE_END_DEG = 160f
+private const val MIN_SPAN_DEG = 20f
+const val LATE_REVEAL_MS = 450L

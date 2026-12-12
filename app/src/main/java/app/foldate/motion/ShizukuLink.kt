@@ -2,6 +2,7 @@
 package app.foldate.motion
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.ServiceConnection
 import android.os.IBinder
 import app.foldate.BuildConfig
@@ -16,8 +17,12 @@ import kotlin.concurrent.thread
  * Power mode on the phone itself: Foldate's [ShellService] runs under Shizuku with shell access, streams the fold
  * log and runs the device-state allowlist. Same contract as [BridgeLink], no computer needed.
  */
-class ShizukuLink(private val packageName: String) : PowerLink {
+class ShizukuLink(context: Context) : PowerLink {
     override val name = "Shizuku"
+    private val packageName = context.packageName
+
+    /** Foldate only ever undoes its own request (see [RequestLedger]). */
+    private val ledger = RequestLedger(context)
 
     @Volatile private var running = false
     @Volatile private var shell: IShell? = null
@@ -92,9 +97,15 @@ class ShizukuLink(private val packageName: String) : PowerLink {
 
     override fun run(command: DeviceStateCommand, onResult: ((Int, String) -> Unit)?) {
         commands.execute {
+            if (command == DeviceStateCommand.Reset && !ledger.marked) {
+                // Nothing of ours to let go of, and a reset would undo another app's request.
+                onResult?.invoke(0, "")
+                return@execute
+            }
+            if (command is DeviceStateCommand.Request) ledger.mark()
             val s = shell
             val (rc, out) = if (s == null) {
-                -1 to "Shizuku isn't connected"
+                1 to "Shizuku isn't connected"
             } else {
                 try {
                     val text = s.deviceState(command.args)
@@ -104,6 +115,8 @@ class ShizukuLink(private val packageName: String) : PowerLink {
                     -1 to (e.message ?: "failed")
                 }
             }
+            if (command == DeviceStateCommand.Reset && rc == 0) ledger.clear()
+            if (command is DeviceStateCommand.Request && rc > 0) ledger.clear()
             onResult?.invoke(rc, out)
         }
     }

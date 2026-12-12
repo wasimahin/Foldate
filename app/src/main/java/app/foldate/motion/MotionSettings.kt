@@ -1,27 +1,75 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.foldate.motion
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
+import android.service.quicksettings.TileService
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.pow
 
 /**
- * [glass] styles blur the real screen behind them (Android's cross-window blur). [sweeps] styles move from one
- * side to the other, so they take a direction.
+ * The built-in animations: how the screen is uncovered. Each works in any color or as liquid glass ([VeilLook.glass]);
+ * the glass changes the material, never the motion. [sweeps] styles move from one side to the other, so they take
+ * a direction. [blurs] styles are made of blur, so they blur even when they aren't glass.
  */
-enum class VeilStyle(val label: String, val blurb: String, val glass: Boolean = false, val sweeps: Boolean = false) {
+enum class VeilStyle(val label: String, val blurb: String, val sweeps: Boolean = false, val blurs: Boolean = false) {
     DOORS("Doors", "Two panels part from the hinge, like the phone opening"),
-    BLUR("Blur", "The screen comes into focus as the hinge moves", glass = true),
-    BLUR_SWEEP("Blur sweep", "The blur clears from one side of the screen to the other", glass = true, sweeps = true),
-    FROSTED_DOORS("Frosted doors", "Two panes of frosted glass slide apart from the hinge", glass = true),
-    IRIS("Iris", "A circle opens from the middle of the screen"),
-    SEAM("Seam light", "A soft light spreads out from the hinge"),
+    STRETCH("Stretch", "The screen parts from the middle of the hinge like a drop pulled apart, stretching more the faster you open"),
     CURTAIN("Curtain", "A panel slides away to one side", sweeps = true),
+    IRIS("Iris", "A circle opens from the middle of the screen"),
     BLINDS("Blinds", "Slats turn open from the hinge outwards, like window blinds"),
+    SEAM("Seam light", "A soft light spreads out from the hinge"),
+    FOCUS("Focus", "The screen comes into focus as the hinge moves", blurs = true),
     FADE("Fade", "A plain fade, the calmest option"),
+    ;
+
+    companion object {
+        /** Version 0.4.0 and earlier had the glass built into some styles: the style each became, and its frost. */
+        fun legacy(name: String?): Pair<VeilStyle, Float?>? = when (name) {
+            "LIQUID_GLASS" -> DOORS to Frost.legacy("REGULAR")
+            "FROSTED_DOORS" -> DOORS to Frost.legacy("FROSTED")
+            "BLUR_SWEEP" -> CURTAIN to Frost.legacy("FROSTED")
+            "BLUR" -> FOCUS to null
+            else -> null
+        }
+    }
+}
+
+/**
+ * How frosted liquid glass is ([VeilLook.frost]), from 0, clear as water, to 1, frosted. Clear glass barely blurs:
+ * the app shows through it sharply and the glass reads by its light and edges, like water in a glass. Frost adds blur
+ * and tint. Up to version 0.4.0-beta.3 there were three steps, Clear, Regular and Frosted.
+ */
+object Frost {
+    const val DEFAULT = 0.15f
+
+    /** The glass's share of the full blur. */
+    fun blur(frost: Float): Float = 0.02f + 0.98f * frost.coerceIn(0f, 1f).pow(1.6f)
+
+    /** How much of the color's glass tint it takes. */
+    fun tint(frost: Float): Float = 0.55f + 1.15f * frost.coerceIn(0f, 1f)
+
+    /** The tint's opacity on phones that can't blur other apps, so the glass still covers. */
+    fun unblurred(frost: Float): Float = 0.5f + 0.38f * frost.coerceIn(0f, 1f)
+
+    fun label(frost: Float): String = when {
+        frost < 0.12f -> "Clear"
+        frost < 0.4f -> "Lightly frosted"
+        frost < 0.75f -> "Frosted"
+        else -> "Heavily frosted"
+    }
+
+    /** The old steps' places on the scale. */
+    fun legacy(name: String?): Float? = when (name) {
+        "CLEAR" -> 0.08f
+        "REGULAR" -> 0.3f
+        "FROSTED" -> 1f
+        else -> null
+    }
 }
 
 enum class VeilColor(val label: String) {
@@ -43,11 +91,15 @@ sealed interface EdgeColor {
 
     data object None : EdgeColor
 
+    /** No color at all: just light and shade, as on the edge of real glass. */
+    data object Clear : EdgeColor
+
     data class Custom(val argb: Int) : EdgeColor
 
     fun encode(): String = when (this) {
         Theme -> "theme"
         None -> "none"
+        Clear -> "clear"
         is Custom -> "#%08X".format(argb)
     }
 
@@ -56,6 +108,7 @@ sealed interface EdgeColor {
             s == null -> null
             s == "theme" -> Theme
             s == "none" -> None
+            s == "clear" -> Clear
             s.startsWith("#") -> s.drop(1).toLongOrNull(16)?.let { Custom(it.toInt()) }
             else -> null
         }
@@ -74,10 +127,19 @@ sealed interface EdgeColor {
 /** Everything about how one direction (unfolding or folding) looks. */
 data class VeilLook(
     val style: VeilStyle = VeilStyle.DOORS,
+    /** The color, or the glass's tint. */
     val color: VeilColor = VeilColor.BLACK,
     val edge: EdgeColor = EdgeColor.Theme,
     val from: SweepFrom = SweepFrom.LEFT,
-)
+    /** Liquid glass instead of a solid color, for whichever animation is chosen. */
+    val glass: Boolean = false,
+    /** How frosted the glass is, 0 to 1 ([Frost]). */
+    val frost: Float = Frost.DEFAULT,
+    /** A custom animation, which then takes the place of [style]. */
+    val custom: CustomAnimation? = null,
+) {
+    val name: String get() = custom?.name ?: style.label
+}
 
 /** How closely the animation follows the hand. [omega] is the spring's natural frequency, rad/s. */
 enum class MotionFeel(val label: String, val omega: Float) {
@@ -121,8 +183,8 @@ enum class WakeSpeed(val label: String, val delayMs: Long, val blurb: String) {
 }
 
 data class MotionSettings(
-    val unfold: VeilLook = VeilLook(),
-    val fold: VeilLook = VeilLook(style = VeilStyle.BLUR),
+    val unfold: VeilLook = VeilLook(style = VeilStyle.DOORS, glass = true, edge = EdgeColor.Clear),
+    val fold: VeilLook = VeilLook(style = VeilStyle.FOCUS),
     /** Animate folding too. */
     val foldOn: Boolean = true,
     /** Folding uses the unfold look. */
@@ -136,20 +198,28 @@ data class MotionSettings(
     val wakeSpeed: WakeSpeed = WakeSpeed.FAST,
     /** Run the live animation service. */
     val live: Boolean = false,
+    /** Animations the user made, newest last. */
+    val customs: List<CustomAnimation> = emptyList(),
 ) {
     val foldLook: VeilLook get() = if (foldSame) unfold else fold
 }
 
 /** Settings in SharedPreferences, exposed as a StateFlow so the screen and the live service see the same values. */
 class MotionSettingsStore(context: Context) {
+    private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("motion", Context.MODE_PRIVATE)
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<MotionSettings> = _settings.asStateFlow()
 
     fun update(change: (MotionSettings) -> MotionSettings) {
-        val next = change(_settings.value)
-        if (next == _settings.value) return
+        val before = _settings.value
+        val next = change(before)
+        if (next == before) return
         _settings.value = next
+        // Keep the Quick Settings tile in step, wherever the change came from.
+        if (next.live != before.live) {
+            runCatching { TileService.requestListeningState(appContext, ComponentName(appContext, AnimationTile::class.java)) }
+        }
         prefs.edit {
             putLook("u", next.unfold)
             putLook("f", next.fold)
@@ -162,6 +232,7 @@ class MotionSettingsStore(context: Context) {
             putBoolean("earlyWake", next.earlyWake)
             putString("wakeSpeed", next.wakeSpeed.name)
             putBoolean("live", next.live)
+            putString("customs", CustomAnimation.encodeAll(next.customs))
         }
     }
 
@@ -170,17 +241,35 @@ class MotionSettingsStore(context: Context) {
         putString("$key.color", look.color.name)
         putString("$key.edge", look.edge.encode())
         putString("$key.from", look.from.name)
+        putBoolean("$key.glass", look.glass)
+        putFloat("$key.frost", look.frost)
+        putString("$key.custom", look.custom?.encode())
     }
 
     private fun loadLook(key: String, fallback: VeilLook, legacy: Boolean): VeilLook {
         // Version 0.2.0 kept one look under "style" and "color".
         val styleKey = if (legacy && !prefs.contains("$key.style")) "style" else "$key.style"
         val colorKey = if (legacy && !prefs.contains("$key.color")) "color" else "$key.color"
+        val styleName = prefs.getString(styleKey, null)
+        // Version 0.4.0 and earlier: some styles were glass.
+        val old = VeilStyle.legacy(styleName)
+        val glass = when {
+            prefs.contains("$key.glass") -> prefs.getBoolean("$key.glass", fallback.glass)
+            old != null -> old.second != null
+            styleName != null -> false
+            else -> fallback.glass
+        }
         return VeilLook(
-            style = enumOr(prefs.getString(styleKey, null), fallback.style),
+            style = old?.first ?: enumOr(styleName, fallback.style),
             color = enumOr(prefs.getString(colorKey, null), fallback.color),
             edge = EdgeColor.decode(prefs.getString("$key.edge", null)) ?: fallback.edge,
             from = enumOr(prefs.getString("$key.from", null), fallback.from),
+            glass = glass,
+            frost = when {
+                prefs.contains("$key.frost") -> prefs.getFloat("$key.frost", fallback.frost)
+                else -> Frost.legacy(prefs.getString("$key.clarity", null)) ?: old?.second ?: fallback.frost
+            }.coerceIn(0f, 1f),
+            custom = CustomAnimation.decode(prefs.getString("$key.custom", null)),
         )
     }
 
@@ -198,6 +287,7 @@ class MotionSettingsStore(context: Context) {
             earlyWake = prefs.getBoolean("earlyWake", d.earlyWake),
             wakeSpeed = enumOr(prefs.getString("wakeSpeed", null), d.wakeSpeed),
             live = prefs.getBoolean("live", d.live),
+            customs = CustomAnimation.decodeAll(prefs.getString("customs", null)),
         )
     }
 

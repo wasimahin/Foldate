@@ -8,25 +8,38 @@ import android.content.pm.ActivityInfo
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.hardware.display.DisplayManager
+import android.util.Log
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.RoundedCorner
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import android.widget.FrameLayout
 import androidx.core.graphics.drawable.toDrawable
+import java.lang.reflect.Method
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /**
  * The live animation's windows, all app overlays on the main display:
  * - A full-screen window that draws the painted styles. It also tells which screen it's on (from its size) and
  *   catches touches. It's added (invisible) when a gesture starts, so it's ready the moment One UI moves the main
  *   display to the other panel, and removed as soon as the animation ends.
- * - For glass styles, one or two pane windows on top. Each blurs whatever is behind it (Android's cross-window
- *   blur) and draws its own tint and edge light, so the light and the blur move together. Panes keep their size
- *   and only move, which the window manager handles cheaply.
+ * - Liquid glass (and Focus) blur the screen behind them in that same window. The blur follows the animation's
+ *   cover, cut into rounded rectangles ([RevealGeometry.blur]), so any animation can be glass. Where Android's
+ *   blur between apps is on, each rectangle is a blur region drawn with the frame ([SyncedBlur]), the way
+ *   Android's own panels blur. One UI turns that off and blurs its own panels its own way ([SemBlur]), so there
+ *   each rectangle is a view given One UI's blur, moved with the frame ([BlurLayer]). A phone with neither (or
+ *   with blur turned off) gets the glass without blur, tinted more strongly. See [BlurRoute].
  *
  * Android caps an untouchable overlay from another app at 80% opacity (so touches can pass through it), which
  * would let the app show through the cover. So while it's visible the animation takes touches, and any touch
@@ -46,8 +59,24 @@ class VeilOverlay(
     private val wm = windowContext.getSystemService(WindowManager::class.java)
     private val density = windowContext.resources.displayMetrics.density
     private val painter = VeilPainter(density)
+    private var root: FrameLayout? = null
     private var view: VeilView? = null
-    private val panes = ArrayList<PaneWindow>(2)
+    private var layer: BlurLayer? = null
+    private var holder: View? = null
+
+    /** The Lab's blur test sets this to try one way of blurring; null picks the best this phone offers. */
+    var forcedRoute: BlurRoute? = null
+
+    /** The way of blurring asked for in this window (null until glass first needs it), and the one in use. */
+    private var tried: BlurRoute? = null
+    private var route = BlurRoute.NONE
+
+    /** Blur regions drawn in the window, for [BlurRoute.ANDROID] and [BlurRoute.ONE_UI_DRAWN]. */
+    private var synced: SyncedBlur? = null
+
+    /** How glass blurs, for the status screen and the Lab. */
+    var blurRoute: String = "not tried yet"
+        private set
     private var screenW = 0
     private var screenH = 0
     private var inner = false
@@ -72,48 +101,111 @@ class VeilOverlay(
     /** What Samsung's "keep this overlay during the fold animation" flag did on this phone. */
     val samsungFlag: String = SamsungWindowFlags.apply(lp)
 
-    val attached get() = view != null
+    val attached get() = root != null
 
     /** Can this phone blur other apps' windows right now? Off in battery saver and with "reduce blur". */
     val blurWorks: Boolean get() = runCatching { wm.isCrossWindowBlurEnabled }.getOrDefault(false)
 
+    /** Will glass be blurred, one way or another? */
+    val canBlur: Boolean get() = blurWorks || SemBlur.enabled(windowContext)
+
     fun attach() {
-        if (view != null) return
+        if (root != null) return
         val v = VeilView(windowContext)
+        val l = BlurLayer(windowContext)
+        val h = View(windowContext)
+        val full = FrameLayout.LayoutParams.MATCH_PARENT
+        val r = FrameLayout(windowContext).apply {
+            addView(l, FrameLayout.LayoutParams(full, full))
+            addView(h, FrameLayout.LayoutParams(1, 1))
+            addView(v, FrameLayout.LayoutParams(full, full))
+        }
         try {
             lp.alpha = 0f
             lp.flags = lp.flags or LayoutParams.FLAG_NOT_TOUCHABLE
-            wm.addView(v, lp)
+            wm.addView(r, lp)
+            root = r
             view = v
+            layer = l
+            holder = h
         } catch (e: Exception) {
             throw IllegalStateException("Couldn't add the overlay: ${e.message}", e)
         }
     }
 
     fun detach() {
-        panes.forEach { it.remove() }
-        panes.clear()
-        val v = view ?: return
+        val r = root ?: return
+        root = null
         view = null
-        runCatching { wm.removeViewImmediate(v) }
+        layer = null
+        holder = null
+        // The blurs belong to this window; the next one makes its own.
+        synced = null
+        tried = null
+        route = BlurRoute.NONE
+        runCatching { wm.removeViewImmediate(r) }
     }
 
     fun show(frame: VeilFrame, palette: VeilPalette) {
+        val r = root ?: return
         val v = view ?: return
-        setVisible(v, lp, frame.visible)
+        setVisible(r, lp, frame.visible)
         val look = frame.look
         v.progress = frame.progress
+        v.speed = frame.speed
         v.look = look
         v.palette = palette
-        v.invalidate()
-
-        val glass = if (look.style.glass && frame.visible && screenW > 0) {
-            Glass.panes(look.style, look.from, screenW.toFloat(), screenH.toFloat(), frame.progress, vertical(), blurWorks)
+        v.screenRadius = v.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
+        val g = if (frame.visible && screenW > 0) {
+            Reveal.geometry(
+                look, screenW.toFloat(), screenH.toFloat(), frame.progress, vertical(), frame.speed, density, v.screenRadius,
+            )
         } else {
-            emptyList()
+            null
         }
-        while (panes.size < glass.size) panes += PaneWindow()
-        panes.forEachIndexed { i, pane -> pane.update(glass.getOrNull(i), palette) }
+        v.geometry = g
+        v.blurOn = g != null && Reveal.blurs(look) && setUpBlur()
+        // Before the frame is drawn: the system reads the regions' radii and corners then.
+        val w = screenW.toFloat()
+        val h = screenH.toFloat()
+        if (g != null && v.blurOn) {
+            val radiusOf: (BlurRegion) -> Float = { Reveal.blurPx(look, g, it, w, h) }
+            if (route == BlurRoute.ONE_UI) layer?.update(g.blur, w, h, radiusOf) else synced?.update(g.blur, radiusOf)
+        } else {
+            synced?.update(emptyList()) { 0f }
+            layer?.clear()
+        }
+        v.invalidate()
+    }
+
+    /** Sets up the way glass blurs, the first time glass needs it in this window. False if there's none. */
+    private fun setUpBlur(): Boolean {
+        val r = root ?: return false
+        if (!r.isAttachedToWindow) return false
+        val forced = forcedRoute
+        if (tried == null || (forced != null && forced != tried)) {
+            val want = forced ?: when {
+                blurWorks -> BlurRoute.ANDROID
+                SemBlur.enabled(windowContext) -> BlurRoute.ONE_UI
+                else -> BlurRoute.NONE
+            }
+            tried = want
+            synced?.update(emptyList()) { 0f }
+            synced = null
+            layer?.clear()
+            route = when (want) {
+                BlurRoute.ANDROID -> if (SyncedBlur.create(r)?.also { synced = it } != null) want else BlurRoute.NONE
+                BlurRoute.ONE_UI_DRAWN ->
+                    if (holder?.let { SyncedBlur.oneUi(it) }?.also { synced = it } != null) want else BlurRoute.NONE
+                BlurRoute.ONE_UI -> if (SemBlur.available) want else BlurRoute.NONE
+                BlurRoute.NONE -> BlurRoute.NONE
+            }
+            blurRoute = route.label +
+                (synced?.let { ", ${it.kind}" } ?: "") +
+                (if (route != want) " (${want.label}: not available)" else "")
+            Log.i("FoldateMotion", "glass blur: $blurRoute")
+        }
+        return route != BlurRoute.NONE
     }
 
     private fun vertical() = if (inner) screenW >= screenH else screenH > screenW
@@ -132,6 +224,10 @@ class VeilOverlay(
         var progress = 0f
         var look = VeilLook()
         var palette = VeilPalette(0, 0)
+        var geometry: RevealGeometry? = null
+        var blurOn = false
+        var speed = 0f
+        var screenRadius = 0f
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             screenW = w
@@ -148,122 +244,209 @@ class VeilOverlay(
         }
 
         override fun onDraw(canvas: Canvas) {
-            if (look.style.glass) return
-            painter.draw(canvas, width.toFloat(), height.toFloat(), progress, look, palette, vertical())
-        }
-    }
-
-    /**
-     * One frosted pane: a dialog window (the public way to get a window with a background blur) that only moves.
-     * Hidden panes stay added but invisible, unblurred and untouchable until the animation ends.
-     */
-    private inner class PaneWindow {
-        private val paneView = PaneView(windowContext)
-        private val dialog = Dialog(windowContext, android.R.style.Theme_Translucent_NoTitleBar)
-        private var added = false
-        private var shownX = Int.MIN_VALUE
-        private var shownY = Int.MIN_VALUE
-        private var shownW = -1
-        private var shownH = -1
-        private var shownBlur = -1
-        private var visible = false
-
-        init {
-            dialog.setCancelable(false)
-            dialog.setContentView(paneView)
-            dialog.window?.apply {
-                setType(LayoutParams.TYPE_APPLICATION_OVERLAY)
-                setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
-                setFormat(PixelFormat.TRANSLUCENT)
-                setDimAmount(0f)
-                clearFlags(LayoutParams.FLAG_DIM_BEHIND)
-                addFlags(
-                    LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE or
-                        LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                        LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                )
-                setWindowAnimations(0)
-                setDecorFitsSystemWindows(false)
-                attributes = attributes.apply {
-                    gravity = Gravity.TOP or Gravity.START
-                    title = "Foldate glass"
-                    layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                    fitInsetsTypes = 0
-                    alpha = 0f
-                    setCanPlayMoveAnimation(false)
-                    SamsungWindowFlags.apply(this)
-                }
-            }
-        }
-
-        fun update(pane: GlassPane?, palette: VeilPalette) {
-            val window = dialog.window ?: return
-            if (pane == null) {
-                if (visible) {
-                    visible = false
-                    window.setBackgroundBlurRadius(0)
-                    shownBlur = 0
-                    window.attributes = window.attributes.apply {
-                        alpha = 0f
-                        flags = flags or LayoutParams.FLAG_NOT_TOUCHABLE
-                    }
-                }
-                return
-            }
-            val x = pane.left.roundToInt()
-            val y = pane.top.roundToInt()
-            val w = pane.width.roundToInt().coerceAtLeast(1)
-            val h = pane.height.roundToInt().coerceAtLeast(1)
-            if (!added || !visible || x != shownX || y != shownY || w != shownW || h != shownH) {
-                window.attributes = window.attributes.apply {
-                    this.x = x
-                    this.y = y
-                    width = w
-                    height = h
-                    alpha = 1f
-                    flags = flags and LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-                }
-                shownX = x; shownY = y; shownW = w; shownH = h
-            }
-            visible = true
-            val blur = pane.blurPx.roundToInt()
-            if (abs(blur - shownBlur) >= 1) {
-                window.setBackgroundBlurRadius(blur)
-                shownBlur = blur
-            }
-            paneView.pane = pane
-            paneView.palette = palette
-            paneView.invalidate()
-            if (!added) {
-                runCatching { dialog.show() }.onSuccess { added = true }
-            }
-        }
-
-        fun remove() {
-            if (added) runCatching { dialog.dismiss() }
-            added = false
-        }
-    }
-
-    @SuppressLint("ViewConstructor")
-    private inner class PaneView(context: Context) : View(context) {
-        var pane: GlassPane? = null
-        var palette = VeilPalette(0, 0)
-
-        @SuppressLint("ClickableViewAccessibility")
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) onTouch()
-            return true
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val p = pane ?: return
-            painter.drawPane(canvas, width.toFloat(), height.toFloat(), p, palette)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val g = geometry
+            if (g != null && blurOn) synced?.draw(canvas)
+            painter.draw(canvas, w, h, progress, look, palette, vertical(), speed, g, blurOn, screenRadius)
         }
     }
 
     companion object {
         const val INNER_MIN_DP = 600f
+    }
+}
+
+/** The ways glass can blur what's behind it, best first. */
+enum class BlurRoute(val label: String) {
+    ANDROID("Android's blur, in step with each frame"),
+    ONE_UI("One UI's blur"),
+    ONE_UI_DRAWN("One UI's blur, drawn with each frame"),
+    NONE("none, so glass is tinted instead"),
+}
+
+/**
+ * One UI's blur under the glass: one view per blur region, each given One UI's blur ([SemBlur]) and laid out at its
+ * region every frame. The views move in the same pass that draws the glass above them, so the blur keeps up.
+ * One UI's blur takes a single corner radius; regions with mixed corners only have them where they meet the
+ * screen's own rounded corners, which hide them anyway, so those count as square.
+ */
+private class BlurLayer(context: Context) : ViewGroup(context) {
+    private class Box(context: Context) : View(context) {
+        val at = Rect()
+        var radius = -1
+        var corner = -1f
+    }
+
+    private val boxes = ArrayList<Box>()
+
+    fun update(regions: List<BlurRegion>, w: Float, h: Float, radiusOf: (BlurRegion) -> Float) {
+        var i = 0
+        for (region in regions) {
+            val px = radiusOf(region).roundToInt()
+            if (px < 1) continue
+            val r = region.rect
+            val b = box(i)
+            b.at.set(
+                max(r.l, 0f).roundToInt(), max(r.t, 0f).roundToInt(),
+                min(r.r, w).roundToInt(), min(r.b, h).roundToInt(),
+            )
+            if (b.at.isEmpty) continue
+            val corner = if (r.tl == r.tr && r.tr == r.br && r.br == r.bl) r.tl else 0f
+            when {
+                b.radius < 0 || b.corner != corner -> if (SemBlur.apply(b, px, corner)) {
+                    b.radius = px
+                    b.corner = corner
+                }
+                b.radius != px -> when {
+                    SemBlur.setRadius(b, px) -> b.radius = px
+                    // A new blur each frame is costly, so a small change in strength waits.
+                    abs(px - b.radius) * 8 >= b.radius && SemBlur.apply(b, px, corner) -> b.radius = px
+                }
+            }
+            if (b.visibility != VISIBLE) b.visibility = VISIBLE
+            i++
+        }
+        for (k in i until boxes.size) if (boxes[k].visibility != INVISIBLE) boxes[k].visibility = INVISIBLE
+        requestLayout()
+    }
+
+    fun clear() {
+        for (b in boxes) if (b.visibility != INVISIBLE) b.visibility = INVISIBLE
+    }
+
+    private fun box(i: Int): Box {
+        while (boxes.size <= i) {
+            val b = Box(context)
+            b.visibility = INVISIBLE
+            boxes += b
+            addView(b)
+        }
+        return boxes[i]
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+        for (b in boxes) {
+            b.measure(
+                MeasureSpec.makeMeasureSpec(b.at.width(), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(b.at.height(), MeasureSpec.EXACTLY),
+            )
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        for (box in boxes) box.layout(box.at.left, box.at.top, box.at.right, box.at.bottom)
+    }
+}
+
+/**
+ * Blur regions inside one window, applied by the system in the same frame as the drawing around them. Android's
+ * own public window blur ([android.view.Window.setBackgroundBlurRadius]) is built on the same hidden
+ * `BackgroundBlurDrawable`, which a window's `ViewRootImpl` hands out; SystemUI uses it for panels that move.
+ * Each region is a drawable: drawing it at a rounded rectangle blurs what's behind the window there, for that
+ * frame. Regions with the same radius share one blur pass, so many regions cost little more than one.
+ *
+ * The system collects each region's radius and corners just before the frame is drawn (its positions come from
+ * the drawing itself), so [update] must run before the frame, and [draw] from the view's `onDraw`. Regions not
+ * needed this frame get radius 0, which takes them off the system's list.
+ */
+class SyncedBlur private constructor(
+    private val make: () -> Drawable?,
+    private val setRadius: Method,
+    private val setCorners: Method?,
+    private val setCorner: Method?,
+    first: Drawable,
+) {
+    /** The kind of drawable the system made, for the Lab. */
+    val kind: String = first.javaClass.simpleName
+    private val drawables = arrayListOf(first)
+    private val radius = arrayListOf(-1)
+    private val corners = arrayListOf(floatArrayOf(-1f, -1f, -1f, -1f))
+    private var used = 0
+
+    /** Sets this frame's [regions], each blurred by [radiusOf] pixels. Call before the frame is drawn. */
+    fun update(regions: List<BlurRegion>, radiusOf: (BlurRegion) -> Float) {
+        var i = 0
+        for (region in regions) {
+            val px = radiusOf(region).roundToInt()
+            if (px < 1) continue
+            val d = drawable(i) ?: break
+            if (radius[i] != px) {
+                runCatching { setRadius.invoke(d, px) }
+                radius[i] = px
+            }
+            val r = region.rect
+            val c = corners[i]
+            if (c[0] != r.tl || c[1] != r.tr || c[2] != r.br || c[3] != r.bl) {
+                // The hidden API takes them top left, top right, bottom left, bottom right.
+                runCatching {
+                    if (setCorners != null) setCorners.invoke(d, r.tl, r.tr, r.bl, r.br)
+                    else setCorner?.invoke(d, maxOf(r.tl, r.tr, r.br, r.bl))
+                }
+                c[0] = r.tl; c[1] = r.tr; c[2] = r.br; c[3] = r.bl
+            }
+            d.setBounds(r.l.roundToInt(), r.t.roundToInt(), r.r.roundToInt(), r.b.roundToInt())
+            i++
+        }
+        for (k in i until drawables.size) {
+            if (radius[k] != 0) {
+                runCatching { setRadius.invoke(drawables[k], 0) }
+                radius[k] = 0
+            }
+        }
+        used = i
+    }
+
+    /** Draws the regions [update] set, from the view's `onDraw`. */
+    fun draw(canvas: Canvas) {
+        for (k in 0 until used) drawables[k].draw(canvas)
+    }
+
+    private fun drawable(i: Int): Drawable? {
+        while (drawables.size <= i) {
+            val d = runCatching { make() }.getOrNull() ?: return null
+            drawables += d
+            radius += -1
+            corners += floatArrayOf(-1f, -1f, -1f, -1f)
+        }
+        return drawables[i]
+    }
+
+    companion object {
+        @SuppressLint("BlockedPrivateApi", "DiscouragedPrivateApi", "PrivateApi")
+        fun create(view: View): SyncedBlur? = try {
+            HiddenApiBypass.addHiddenApiExemptions(
+                "Landroid/view/View;->getViewRootImpl",
+                "Landroid/view/ViewRootImpl;->createBackgroundBlurDrawable",
+                "Lcom/android/internal/graphics/drawable/BackgroundBlurDrawable;",
+            )
+            val root = View::class.java.getMethod("getViewRootImpl").invoke(view)
+                ?: error("not attached")
+            val make = root.javaClass.getMethod("createBackgroundBlurDrawable")
+            from { make.invoke(root) as Drawable }
+        } catch (_: Throwable) {
+            null
+        }
+
+        /** The same, with blur drawables One UI makes, taken off [holder] ([SemBlur.take]). */
+        fun oneUi(holder: View): SyncedBlur? = from { SemBlur.take(holder) }
+
+        private fun from(make: () -> Drawable?): SyncedBlur? = try {
+            val first = make() ?: error("no drawable")
+            val cls = first.javaClass
+            SemBlur.exempt(cls)
+            val f = Float::class.javaPrimitiveType
+            val setRadius = cls.getMethod("setBlurRadius", Int::class.javaPrimitiveType)
+            val setCorners = runCatching { cls.getMethod("setCornerRadius", f, f, f, f) }.getOrNull()
+            val setCorner = runCatching { cls.getMethod("setCornerRadius", f) }.getOrNull()
+            // A new region starts with the system's default radius; off until it's needed.
+            setRadius.invoke(first, 0)
+            SyncedBlur(make, setRadius, setCorners, setCorner, first)
+        } catch (t: Throwable) {
+            Log.i(SemBlur.TAG, "blur drawables: ${t.javaClass.simpleName}: ${t.message}")
+            null
+        }
     }
 }
 

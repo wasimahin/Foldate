@@ -11,12 +11,14 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,7 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,17 +37,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +68,13 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.foldate.device.DeviceProfile
 import app.foldate.device.InnerShape
+import app.foldate.ui.FoldIcons
+import app.foldate.ui.PageHeader
+import app.foldate.ui.Pill
+import app.foldate.ui.RowDivider
+import app.foldate.ui.Section
+import app.foldate.ui.SectionBody
+import app.foldate.ui.SettingRow
 import app.foldate.ui.theme.verdictColor
 
 @Composable
@@ -103,6 +108,7 @@ fun FitScreen(
 
     Row(modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.padding(horizontal = 20.dp)) { PageHeader("Fit", "How each of your apps fits the inner screen") }
             DeviceBanner(profile)
             when {
                 state.loading -> CenteredBox { CircularProgressIndicator() }
@@ -128,14 +134,25 @@ fun FitScreen(
                             onAction = { query = ""; filter = null },
                         )
                     } else {
-                        LazyColumn(Modifier.fillMaxSize()) {
-                            items(visible, key = { it.app.facts.packageName }) { row ->
-                                AppRow(
-                                    row = row,
-                                    icons = icons,
-                                    highlighted = twoPane && row.app.facts.packageName == selectedPkg,
-                                    onClick = { selectedPkg = row.app.facts.packageName },
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp)) {
+                            itemsIndexed(visible, key = { _, r -> r.app.facts.packageName }) { i, row ->
+                                // One rounded group: round the first row's top and the last row's bottom.
+                                val r = 24.dp
+                                val shape = RoundedCornerShape(
+                                    topStart = if (i == 0) r else 0.dp,
+                                    topEnd = if (i == 0) r else 0.dp,
+                                    bottomStart = if (i == visible.lastIndex) r else 0.dp,
+                                    bottomEnd = if (i == visible.lastIndex) r else 0.dp,
                                 )
+                                Column(Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+                                    if (i > 0) RowDivider(72.dp)
+                                    AppRow(
+                                        row = row,
+                                        icons = icons,
+                                        highlighted = twoPane && row.app.facts.packageName == selectedPkg,
+                                        onClick = { selectedPkg = row.app.facts.packageName },
+                                    )
+                                }
                             }
                         }
                     }
@@ -143,13 +160,12 @@ fun FitScreen(
             }
         }
         if (twoPane) {
-            VerticalDivider()
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 if (selected != null) {
                     FitDetail(
                         row = selected,
                         icons = icons,
-                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(28.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 24.dp, top = 28.dp, bottom = 32.dp),
                     )
                 } else {
                     CenteredBox {
@@ -198,13 +214,9 @@ private fun DeviceBanner(profile: DeviceProfile) {
         profile.innerShape == InnerShape.WIDE -> "Inner screen: wide, landscape-first."
         else -> "Inner screen: tall, portrait-first."
     }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(profile.title, style = MaterialTheme.typography.titleMedium)
-            Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
+        Section {
+            SettingRow(profile.title, subtitle = note, icon = FoldIcons.Fit)
         }
     }
 }
@@ -218,30 +230,28 @@ private fun FilterBar(
     onQuery: (String) -> Unit,
 ) {
     val counts = remember(rows) { rows.groupingBy { it.prediction.verdict }.eachCount() }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        OutlinedTextField(
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp)) {
+        TextField(
             value = query,
             onValueChange = onQuery,
             singleLine = true,
             placeholder = { Text("Search apps") },
+            shape = CircleShape,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 12.dp),
         ) {
-            FilterChip(
-                selected = filter == null,
-                onClick = { onFilter(null) },
-                label = { Text("All ${rows.size}") },
-            )
+            Pill("All ${rows.size}", filter == null) { onFilter(null) }
             FitVerdict.entries.sortedBy { it.sortOrder }.forEach { v ->
-                FilterChip(
-                    selected = filter == v,
-                    onClick = { onFilter(if (filter == v) null else v) },
-                    label = { Text("${v.label} ${counts[v] ?: 0}") },
-                    leadingIcon = { VerdictDot(v) },
-                )
+                Pill("${v.label} ${counts[v] ?: 0}", filter == v, leading = { VerdictDot(v) }) { onFilter(if (filter == v) null else v) }
             }
         }
     }
@@ -254,22 +264,29 @@ private fun AppRow(
     highlighted: Boolean,
     onClick: () -> Unit,
 ) {
-    ListItem(
-        onClick = onClick,
-        supportingContent = {
-            Text(
-                row.prediction.verdict.label,
-                color = verdictColor(row.prediction.verdict),
-                fontWeight = FontWeight.Medium,
-            )
-        },
-        leadingContent = { AppIcon(row.app.facts.packageName, icons, 40.dp) },
-        trailingContent = { VerdictDot(row.prediction.verdict) },
-        colors = ListItemDefaults.colors(
-            containerColor = if (highlighted) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        ),
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(row.app.facts.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        AppIcon(row.app.facts.packageName, icons, 40.dp)
+        Column(Modifier.weight(1f)) {
+            Text(row.app.facts.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                VerdictDot(row.prediction.verdict)
+                Text(
+                    row.prediction.verdict.label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = verdictColor(row.prediction.verdict),
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+        Icon(FoldIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -295,19 +312,23 @@ private fun FitDetail(row: FitViewModel.Row, icons: IconCache, modifier: Modifie
         }
         VerdictPill(p.verdict)
 
-        Section("Why") {
-            p.reasons.forEach { Text("• $it", style = MaterialTheme.typography.bodyLarge) }
-        }
-        Section("What to do") {
-            FitRules.advice(p).forEachIndexed { i, step ->
-                Text("${i + 1}. $step", style = MaterialTheme.typography.bodyLarge)
+        Section(title = "Why") {
+            SectionBody {
+                p.reasons.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { openAppSettings(context, facts.packageName) }) { Text("Open app settings") }
-            OutlinedButton(onClick = { openApp(context, facts.packageName) }) { Text("Open app") }
+        Section(title = "What to do") {
+            SectionBody {
+                FitRules.advice(p).forEachIndexed { i, step ->
+                    Text("${i + 1}. $step", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
-        Section("Details") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { openAppSettings(context, facts.packageName) }) { Text("Open app settings") }
+            FilledTonalButton(onClick = { openApp(context, facts.packageName) }) { Text("Open app") }
+        }
+        Section(title = "Details") {
             Fact("Built for", "${FitRules.androidName(facts.targetSdk)} (API ${facts.targetSdk})")
             Fact(
                 "Orientation",
@@ -319,8 +340,8 @@ private fun FitDetail(row: FitViewModel.Row, icons: IconCache, modifier: Modifie
             )
             Fact("Opted out of resizing", if (facts.optedOutOfResizing) "Yes" else "No")
             Fact("Samsung's ratio menu", if (facts.userOverrideAllowed) "Allowed" else "Blocked by the app")
-            Fact("Game", if (facts.isGame) "Yes" else "No")
-            row.app.versionName?.let { Fact("Version", it) }
+            Fact("Game", if (facts.isGame) "Yes" else "No", last = row.app.versionName == null)
+            row.app.versionName?.let { Fact("Version", it, last = true) }
         }
         Text(
             "This is a prediction from the app's settings. Reports from other owners will refine it in a later version.",
@@ -331,20 +352,12 @@ private fun FitDetail(row: FitViewModel.Row, icons: IconCache, modifier: Modifie
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        content()
+private fun Fact(name: String, value: String, last: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
     }
-}
-
-@Composable
-private fun Fact(name: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, Modifier.weight(1f))
-    }
-    HorizontalDivider()
+    if (!last) RowDivider()
 }
 
 @Composable
@@ -353,7 +366,7 @@ private fun VerdictPill(v: FitVerdict) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .background(verdictColor(v).copy(alpha = 0.14f))
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         VerdictDot(v)
@@ -397,7 +410,7 @@ private fun MessageState(title: String, body: String, action: String, onAction: 
             Spacer(Modifier.height(4.dp))
             Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = onAction) { Text(action) }
+            FilledTonalButton(onClick = onAction) { Text(action) }
         }
     }
 }

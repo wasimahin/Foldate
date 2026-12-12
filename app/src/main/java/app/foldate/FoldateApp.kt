@@ -9,6 +9,7 @@ import app.foldate.flow.HingeProbe
 import app.foldate.lab.LabRecorder
 import app.foldate.motion.MotionHub
 import app.foldate.power.Boost
+import app.foldate.split.PairStore
 import app.foldate.update.Updater
 
 class FoldateApp : Application() {
@@ -31,4 +32,5 @@ class AppContainer(app: Application) {
     val motion = MotionHub(app, boost)
     val lab = LabRecorder(app)
     val updater = Updater(app)
+    val pairs = PairStore(app)
 }

@@ -43,6 +43,12 @@ sealed interface WakeAction {
 class EarlyWake(private val t: EarlyWakeTuning = EarlyWakeTuning()) {
     var enabled = true
 
+    /**
+     * The angle is estimated (no-setup mode), so only a measured "fully open" counts: the public sensor's 180.
+     * The estimate can run ahead of the hand, and letting go early would hand the phone back to the cover screen.
+     */
+    var estimated = false
+
     /** Wait after the lid switch before asking. 0 asks in the same step as the lid switch. */
     var delayMs = t.delayMs
     var armed = false
@@ -92,8 +98,11 @@ class EarlyWake(private val t: EarlyWakeTuning = EarlyWakeTuning()) {
         }
     }
 
-    fun onPolicy(newState: Int, openedId: Int?, closedId: Int?, out: MutableList<WakeAction>) {
-        if (openedId != null && newState == openedId) release("One UI caught up", out)
+    fun onPolicy(newState: Int, openedId: Int?, closedId: Int?, out: MutableList<WakeAction>, halfId: Int? = null) {
+        // One UI puts the inner screen on in both, so letting go changes nothing on screen.
+        if ((openedId != null && newState == openedId) || (halfId != null && newState == halfId)) {
+            release("One UI caught up", out)
+        }
         if (closedId != null && newState == closedId) {
             pendingAt = -1
             release("closed", out)
@@ -106,7 +115,7 @@ class EarlyWake(private val t: EarlyWakeTuning = EarlyWakeTuning()) {
         if (!active) return
         maxSinceRequest = maxOf(maxSinceRequest, deg)
         when {
-            deg >= t.arrivedDeg -> release("fully open", out)
+            deg >= (if (estimated) ESTIMATED_ARRIVED_DEG else t.arrivedDeg) -> release("fully open", out)
             maxSinceRequest - deg >= t.reversalDeg -> if (!keepOnReversal) release("closing again", out)
         }
     }
@@ -141,6 +150,11 @@ class EarlyWake(private val t: EarlyWakeTuning = EarlyWakeTuning()) {
     fun shutdown(out: MutableList<WakeAction>) {
         pendingAt = -1
         release("stopped", out)
+    }
+
+    private companion object {
+        /** Only the public sensor's 180 (read at about 170°) puts the estimate this high. */
+        const val ESTIMATED_ARRIVED_DEG = 179
     }
 
     private fun release(reason: String, out: MutableList<WakeAction>) {

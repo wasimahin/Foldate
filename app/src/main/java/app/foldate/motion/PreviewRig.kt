@@ -28,6 +28,10 @@ class PreviewRig(settings: MotionSettings) {
     var shownAngle by mutableFloatStateOf(0f)
         private set
 
+    /** How fast the reveal is moving, in progress per second (moving glass catches more light). */
+    var speed by mutableFloatStateOf(0f)
+        private set
+
     /** Which screen is on: the inner screen, or the cover screen. */
     var inner by mutableStateOf(false)
         private set
@@ -136,6 +140,7 @@ class PreviewRig(settings: MotionSettings) {
         handle(now)
         veil = frame.visible
         progress = if (frame.visible) frame.progress else 1f
+        speed = frame.speed
         look = frame.look
         phase = frame.phase
         motion = session.motion
@@ -249,26 +254,26 @@ class PreviewRig(settings: MotionSettings) {
         private const val SAMPLE_MS = 120L
         private const val SWITCH_MS = 100L
         private const val ONE_UI_OPENS = 90
-        private const val IDLE_CAPTION = "Drag the hinge, or play one of your recorded folds and unfolds."
+        private const val IDLE_CAPTION = "Drag the hinge, or play a recorded fold or unfold."
 
         /** The owner's Fold 8, December 10, 2026: ms after the lid switch, hinge degrees (docs/data). */
         val RECORDED_UNFOLDS: List<Pair<String, List<Pair<Long, Int>>>> = listOf(
-            "Your slow unfold: 4.4 s to fully open" to listOf(
+            "A slow unfold: 4.4 s to fully open" to listOf(
                 0L to 5, 1082L to 15, 1722L to 26, 1881L to 36, 2202L to 48, 2441L to 60, 2642L to 71, 2802L to 83,
                 3082L to 93, 3282L to 103, 3522L to 115, 3721L to 125, 3842L to 140, 4082L to 150, 4281L to 161,
                 4442L to 172,
             ),
-            "Your normal unfold: 4.1 s" to listOf(
+            "A normal unfold: 4.1 s" to listOf(
                 0L to 6, 338L to 16, 579L to 27, 817L to 38, 1097L to 48, 1418L to 59, 1737L to 70, 1978L to 80,
                 2178L to 90, 2498L to 100, 2738L to 112, 3017L to 124, 3297L to 134, 3658L to 144, 3978L to 154,
                 4098L to 166,
             ),
-            "Your brisk unfold: 2.8 s" to listOf(
+            "A brisk unfold: 2.8 s" to listOf(
                 3L to 4, 167L to 14, 384L to 24, 687L to 35, 887L to 46, 1126L to 56, 1287L to 67, 1446L to 77,
                 1607L to 88, 1807L to 100, 1967L to 114, 2367L to 126, 2607L to 139, 2687L to 152, 2767L to 164,
                 2848L to 177,
             ),
-            "Your quick flick: 0.7 s" to listOf(
+            "A quick flick: 0.7 s" to listOf(
                 2L to 7, 144L to 24, 224L to 43, 305L to 61, 344L to 76, 424L to 92, 545L to 115, 624L to 139,
                 664L to 149, 744L to 169,
             ),
@@ -283,15 +288,15 @@ class PreviewRig(settings: MotionSettings) {
 
         /** The owner's Fold 8, December 11, 2026 (docs/data/fold8-live-0.2.0-2026-12-11.log). */
         val RECORDED_FOLDS: List<Pair<String, List<Pair<Long, Int>>>> = listOf(
-            "Your slow fold: 2.3 s" to listOf(
+            "A slow fold: 2.3 s" to listOf(
                 0L to 163, 80L to 148, 160L to 134, 239L to 122, 359L to 111, 519L to 99, 599L to 89, 719L to 77,
                 839L to 66, 959L to 53, 1401L to 42, 1839L to 31, 2039L to 21, 2279L to 10, 2400L to 0,
             ),
-            "Your normal fold: 0.9 s" to listOf(
+            "A normal fold: 0.9 s" to listOf(
                 0L to 158, 40L to 147, 79L to 134, 119L to 120, 159L to 100, 199L to 86, 240L to 70, 320L to 56,
                 399L to 42, 480L to 24, 560L to 12, 879L to 2, 950L to 0,
             ),
-            "Your quick fold: 0.3 s" to listOf(
+            "A quick fold: 0.3 s" to listOf(
                 0L to 148, 39L to 129, 79L to 112, 119L to 87, 159L to 67, 200L to 37, 239L to 21, 279L to 8, 340L to 0,
             ),
             "Folded to about 90°, then rested (like Flex mode)" to listOf(

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.foldate.lab
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import org.lsposed.hiddenapibypass.HiddenApiBypass
@@ -76,6 +77,49 @@ class DeviceStates(context: Context) {
         } catch (e: Throwable) {
             onResult("refused: ${describe(e)}")
         }
+    }
+
+    /**
+     * The phone's physical state (the "base" state), which differs from the committed state while a request is in
+     * force: during Early wake the committed state is OPENED while the hinge is still at TENT. Android keeps the
+     * last state info it sent this app in DeviceStateManagerGlobal; null if that can't be read.
+     */
+    fun baseState(): Pair<Int, String>? = try {
+        val reader = baseReader ?: makeBaseReader().also { baseReader = it }
+        when (val base = reader()) {
+            is Int -> supported.entries.firstOrNull { it.value == base }?.let { base to it.key }
+            null -> null
+            else -> idOf(base)
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
+    private var baseReader: (() -> Any?)? = null
+
+    // Exempted from Android's hidden-API checks just below, before any lookup (as listen() does when it needs to).
+    @SuppressLint("BlockedPrivateApi", "DiscouragedPrivateApi", "PrivateApi")
+    private fun makeBaseReader(): () -> Any? {
+        if (!bypassed) {
+            bypassed = true
+            HiddenApiBypass.addHiddenApiExemptions("Landroid/hardware/devicestate/")
+        }
+        val global = Class.forName("$PKG.DeviceStateManagerGlobal")
+        val instance = global.getDeclaredMethod("getInstance").apply { isAccessible = true }.invoke(null)
+        val infoField = global.getDeclaredField("mLastReceivedInfo").apply { isAccessible = true }
+        val infoClass = Class.forName("$PKG.DeviceStateInfo")
+        val baseField = infoClass.getDeclaredField("baseState").apply { isAccessible = true }
+        return { infoField.get(instance)?.let { baseField.get(it) } }
+    }
+
+    /** A DeviceState object (Android 15 and later): its identifier and name. */
+    private fun idOf(state: Any): Pair<Int, String>? {
+        val cls = state.javaClass
+        val id = runCatching { cls.getMethod("getIdentifier").invoke(state) as Int }.getOrNull()
+        val name = runCatching { cls.getMethod("getName").invoke(state) as String }.getOrNull()
+        if (id != null && name != null) return id to name
+        if (id != null) return supported.entries.firstOrNull { it.value == id }?.let { id to it.key }
+        return parse(state.toString())
     }
 
     fun cancel(): String {

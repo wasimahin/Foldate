@@ -1,20 +1,26 @@
 name: Release
 
-# Builds a signed APK when a version tag is pushed (for example v0.4.0) and attaches it to a draft release.
-# Needs four repository secrets (Settings > Secrets and variables > Actions):
-#   FOLDATE_KEYSTORE_BASE64   the release keystore, base64-encoded
-#   FOLDATE_KEYSTORE_PASSWORD
-#   FOLDATE_KEY_ALIAS
-#   FOLDATE_KEY_PASSWORD
-# Tags with a hyphen (v0.5.0-beta.1) are published as pre-releases, which the app offers to beta testers.
+# Pushing a version tag (for example v0.4.0, or v0.5.0-beta.1) publishes a release that the app offers as an update.
+# The workflow refuses to publish unless:
+#   - the tag matches versionName in app/build.gradle.kts (the updater compares the two),
+#   - CHANGELOG.md has a section for that version (it becomes the release notes the app shows),
+#   - the unit tests pass, and
+#   - the APK is signed with the release key, and, once the repository variable FOLDATE_CERT_SHA256 is set, with
+#     that exact key, so a release can never be signed with a key installed copies won't accept.
+# Needs four repository secrets (Settings > Secrets and variables > Actions), described in docs/releasing.md:
+#   FOLDATE_KEYSTORE_BASE64, FOLDATE_KEYSTORE_PASSWORD, FOLDATE_KEY_ALIAS, FOLDATE_KEY_PASSWORD
+# Tags with a hyphen are published as pre-releases, which the app offers only to people who take betas.
 
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -22,6 +28,29 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Check the tag, version and changelog agree
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          name="$(sed -n 's/^ *versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)"
+          if [ "$version" != "$name" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match versionName \"$name\" in app/build.gradle.kts."
+            exit 1
+          fi
+          mkdir -p out
+          # The changelog's section for this version, without its heading, is the release's notes.
+          awk -v v="$version" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > out/notes.md
+          if ! grep -q '[^[:space:]]' out/notes.md; then
+            echo "::error::CHANGELOG.md has no notes under \"## [$version]\"."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
 
       - uses: actions/setup-java@v6
         with:
@@ -35,7 +64,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.FOLDATE_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::Release signing secrets are not set. See the comment at the top of this workflow."
+            echo "::error::Release signing secrets are not set. See docs/releasing.md."
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
@@ -48,21 +77,38 @@ jobs:
           FOLDATE_KEY_PASSWORD: ${{ secrets.FOLDATE_KEY_PASSWORD }}
         run: ./gradlew testDebugUnitTest assembleRelease
 
-      - name: Name the APK and write checksums
-        id: apk
+      - name: Check the signing key
+        env:
+          EXPECTED: ${{ vars.FOLDATE_CERT_SHA256 }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/Foldate-${version}.apk"
-          (cd out && sha256sum *.apk > SHA256SUMS.txt)
-          if [[ "$version" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+          rm -f "$RUNNER_TEMP/release.jks"
+          apk=app/build/outputs/apk/release/app-release.apk
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$apksigner" verify "$apk"
+          cert="$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
+          echo "Signed with the certificate whose SHA-256 is $cert"
+          { echo "Signing certificate SHA-256: \`$cert\`"; } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$EXPECTED" ]; then
+            want="$(echo "$EXPECTED" | tr 'A-F' 'a-f' | tr -d ': ')"
+            if [ "$cert" != "$want" ]; then
+              echo "::error::The APK is signed with a different key than FOLDATE_CERT_SHA256. Installed copies wouldn't accept it as an update."
+              exit 1
+            fi
+          else
+            echo "::warning::Set the repository variable FOLDATE_CERT_SHA256 to $cert so every release is checked against this key."
+          fi
 
-      - name: Create a draft release
+      - name: Name the APK and write checksums
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "out/Foldate-${{ steps.version.outputs.version }}.apk"
+          (cd out && sha256sum *.apk > SHA256SUMS.txt)
+
+      - name: Publish the release
         uses: softprops/action-gh-release@v3
         with:
-          draft: true
-          prerelease: ${{ steps.apk.outputs.prerelease }}
-          generate_release_notes: true
+          name: Foldate ${{ steps.version.outputs.version }}
+          prerelease: ${{ steps.version.outputs.prerelease }}
+          body_path: out/notes.md
           files: |
             out/*.apk
             out/SHA256SUMS.txt

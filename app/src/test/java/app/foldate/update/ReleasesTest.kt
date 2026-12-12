@@ -2,6 +2,7 @@
 package app.foldate.update
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,5 +57,16 @@ class ReleasesTest {
     fun aLabBuildUpdatesToTheRelease() {
         val r = Releases.pickUpdate(list(release("v0.4.0")), installed = "0.4.0-lab", includeBeta = false)
         assertEquals("0.4.0", r?.version)
+    }
+
+    @Test
+    fun onlyGitHubOverHttpsIsTrusted() {
+        assertTrue(Releases.trusted("https://api.github.com/repos/wasimahin/Foldate/releases?per_page=20"))
+        assertTrue(Releases.trusted("https://github.com/wasimahin/Foldate/releases/download/v0.4.0/foldate.apk"))
+        assertTrue(Releases.trusted("https://objects.githubusercontent.com/some/asset"))
+        assertFalse(Releases.trusted("http://github.com/wasimahin/Foldate/releases/download/v0.4.0/foldate.apk"))
+        assertFalse(Releases.trusted("https://github.com.evil.example/foldate.apk"))
+        assertFalse(Releases.trusted("https://evilgithub.com/foldate.apk"))
+        assertFalse(Releases.trusted("not a url"))
     }
 }

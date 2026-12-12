@@ -6,21 +6,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,11 +27,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.foldate.device.DeviceProfile
+import app.foldate.ui.FoldIcons
+import app.foldate.ui.Hint
+import app.foldate.ui.IconTile
+import app.foldate.ui.PageColumn
+import app.foldate.ui.RowDivider
+import app.foldate.ui.Section
+import app.foldate.ui.SettingRow
+import app.foldate.ui.StatusPill
 import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-fun FlowScreen(profile: DeviceProfile, probe: HingeProbe, modifier: Modifier = Modifier) {
+fun FlowScreen(profile: DeviceProfile, probe: HingeProbe, header: @Composable () -> Unit) {
     val state by probe.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
@@ -56,41 +55,20 @@ fun FlowScreen(profile: DeviceProfile, probe: HingeProbe, modifier: Modifier = M
         probe.noteWindow(profile.windowWidthDp, profile.onInnerScreen)
     }
 
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier
-                .widthIn(max = 760.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-        ) {
-            Text("Hinge probe", style = MaterialTheme.typography.headlineSmall)
-            Text(
-                "Keep this screen open, then fold and unfold the phone. Foldate records what the hinge sensor " +
-                    "tells apps and when the screens switch. Set Continue apps on cover screen to Always for " +
-                    "Foldate so it stays open while folded.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            VerdictCard(state)
-            SensorsCard(state)
-            TimelineCard(state)
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { copyReport(context, state) }) { Text("Copy report") }
-                OutlinedButton(onClick = { probe.clear() }) { Text("Clear") }
-            }
-
-            HorizontalDivider()
-            Text("Coming next in Flow", style = MaterialTheme.typography.titleMedium)
-            listOf(
-                "Motion layer: a frosted, hinge-following animation over whatever is on screen, and a soft hold " +
-                    "through the moment the screens switch, so you never see the black gap.",
-                "Early wake (Power mode): lights the inner screen as soon as you start opening, at about 30° " +
-                    "instead of about 120°.",
-                "Fold latency meter: measures each unfold so you can see the difference.",
-            ).forEach { Text("• $it", style = MaterialTheme.typography.bodyLarge) }
+    PageColumn {
+        header()
+        Hint(
+            "Keep this page open, then fold and unfold the phone. Foldate records what the hinge sensor tells apps " +
+                "and when the screens switch. Set Continue apps on cover screen to Always for Foldate so it stays " +
+                "open while folded.",
+            Modifier.padding(horizontal = 4.dp),
+        )
+        VerdictCard(state)
+        SensorsCard(state)
+        TimelineCard(state)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { copyReport(context, state) }) { Text("Copy report") }
+            FilledTonalButton(onClick = { probe.clear() }) { Text("Clear") }
         }
     }
 }
@@ -101,31 +79,24 @@ private const val BACKGROUND_GRACE_MS = 60_000L
 private fun VerdictCard(state: ProbeState) {
     val kind = state.kind
     val public = state.publicSensor
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(HingeAnalysis.title(kind), style = MaterialTheme.typography.titleLarge)
-                    if (!state.running) {
-                        Text("Paused", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    }
+    Section {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                IconTile(FoldIcons.Hinge, MaterialTheme.colorScheme.primary, size = 44.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(HingeAnalysis.title(kind), style = MaterialTheme.typography.titleMedium)
+                    if (!state.running) StatusPill("Paused", MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
                     public?.last?.let { "${it.roundToInt()}°" } ?: "–",
                     style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
-            Text(HingeAnalysis.explain(kind, public?.resolution))
+            Text(HingeAnalysis.explain(kind, public?.resolution), style = MaterialTheme.typography.bodyMedium)
             if (state.publicSeen.isNotEmpty()) {
-                Text(
-                    "Angles seen: ${state.publicSeen.sorted().joinToString { "$it°" }}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
+                Hint("Angles seen: ${state.publicSeen.sorted().joinToString { "$it°" }}")
             }
         }
     }
@@ -133,37 +104,23 @@ private fun VerdictCard(state: ProbeState) {
 
 @Composable
 private fun SensorsCard(state: ProbeState) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Hinge sensors on this phone", style = MaterialTheme.typography.titleMedium)
-            if (state.sensors.isEmpty()) {
-                Text("None found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Section(title = "Hinge sensors on this phone") {
+        if (state.sensors.isEmpty()) SettingRow("None found")
+        state.sensors.forEachIndexed { i, s ->
+            if (i > 0) RowDivider()
+            val listener = when (s.registered) {
+                true -> "${s.events} readings"
+                false -> "Android won't let apps read it"
+                null -> "starting…"
             }
-            state.sensors.forEach { s ->
-                Column {
-                    Text(
-                        if (s.isPublic) "${s.name} (Android's public hinge sensor)" else "${s.name} (vendor sensor)",
-                        fontWeight = FontWeight.Medium,
-                    )
-                    val listener = when (s.registered) {
-                        true -> "${s.events} readings"
-                        false -> "Android won't let apps read it"
-                        null -> "starting…"
-                    }
-                    Text(
-                        "${s.vendor} · type ${s.type} · steps of ${s.resolution.cleanNumber()}° · $listener",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            state.displays.takeIf { it.isNotEmpty() }?.let {
-                Text(
-                    it.joinToString("\n"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            SettingRow(
+                if (s.isPublic) "${s.name} (Android's public hinge sensor)" else "${s.name} (vendor sensor)",
+                subtitle = "${s.vendor} · type ${s.type} · steps of ${s.resolution.cleanNumber()}° · $listener",
+            )
+        }
+        state.displays.takeIf { it.isNotEmpty() }?.let {
+            RowDivider()
+            Hint(it.joinToString("\n"), Modifier.padding(16.dp))
         }
     }
 }
@@ -171,33 +128,29 @@ private fun SensorsCard(state: ProbeState) {
 @Composable
 private fun TimelineCard(state: ProbeState) {
     val moments = HingeAnalysis.moments(state.events)
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Fold timeline", style = MaterialTheme.typography.titleMedium)
+    Section(title = "Fold timeline") {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (moments.isEmpty()) {
-                Text(
+                Hint(
                     if (state.events.isEmpty()) {
                         "Nothing yet. Fold or unfold the phone and each one shows up here, newest first."
                     } else {
                         "No screen switch yet. Open the phone all the way, or close it all the way."
                     },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            HingeAnalysis.overview(moments).forEach {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            HingeAnalysis.overview(moments).forEach { Hint(it) }
             moments.asReversed().take(5).forEachIndexed { i, m ->
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        HingeAnalysis.title(m) + if (i == 0) " (latest)" else "",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(HingeAnalysis.title(m), style = MaterialTheme.typography.titleSmall)
+                        if (i == 0) StatusPill("Latest", MaterialTheme.colorScheme.primary)
+                    }
                     HingeAnalysis.summary(m).forEach {
                         Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     }
                     HingeAnalysis.timeline(m).forEach {
-                        Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                        Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

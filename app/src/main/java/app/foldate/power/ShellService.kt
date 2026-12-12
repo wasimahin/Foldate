@@ -4,6 +4,7 @@ package app.foldate.power
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import app.foldate.motion.DeviceStateShell
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
@@ -17,6 +18,9 @@ class ShellService : IShell.Stub() {
     @Volatile private var lastPing = SystemClock.elapsedRealtime()
     @Volatile private var log: Process? = null
     @Volatile private var sinkBinder: IBinder? = null
+
+    /** How commands reach the screen-state service: straight over binder when it answers, else the `cmd` tool. */
+    @Volatile private var route: String? = null
     private val appGone = IBinder.DeathRecipient { onAppGone("the app died") }
 
     init {
@@ -38,15 +42,12 @@ class ShellService : IShell.Stub() {
     override fun deviceState(args: String): String {
         lastPing = SystemClock.elapsedRealtime()
         if (!ALLOWED.matches(args)) return "1\nnot allowed: $args"
-        return try {
-            val p = ProcessBuilder(listOf("cmd", "device_state") + args.split(' ')).redirectErrorStream(true).start()
-            val out = p.inputStream.bufferedReader().readText()
-            val rc = p.waitFor()
-            if (rc == 0 && args.startsWith("state ")) overrideActive = args != "state reset"
-            "$rc\n$out"
-        } catch (e: Exception) {
-            "1\n${e.message}"
-        }
+        val r = route ?: (DeviceStateShell.probe() ?: DeviceStateShell.ROUTE_CMD).also { route = it }
+        val (code, out) = DeviceStateShell.send(r, args.split(' ').toTypedArray())
+        // The command ran but its exit code didn't come back: count it as done, so it's let go later.
+        val rc = if (code == DeviceStateShell.UNKNOWN) 0 else code
+        if (rc == 0 && args.startsWith("state ")) overrideActive = args != "state reset"
+        return "$rc\n$out"
     }
 
     override fun startLog(sink: ILineSink, regex: String, tags: Array<String>) {

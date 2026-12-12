@@ -8,24 +8,48 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
-import androidx.core.graphics.withTranslation
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.pow
 
-/** [veil] covers the screen; [glow] is the light along moving edges (transparent for no light). */
-data class VeilPalette(val veil: Int, val glow: Int)
+/**
+ * [veil] covers the screen; [glow] is the light along moving edges (transparent for no light). As liquid glass the
+ * same color is a tint, [glassTint] (its alpha is for glass at [Frost.DEFAULT]-ish frost), and [glassDark] says
+ * it's a dark glass. [colorless] edges are plain light and shade, as on real glass.
+ */
+data class VeilPalette(
+    val veil: Int,
+    val glow: Int,
+    val glassTint: Int = Color.argb(40, 10, 10, 12),
+    val glassDark: Boolean = true,
+    val colorless: Boolean = false,
+)
 
 fun VeilColor.palette(context: Context): VeilPalette = when (this) {
-    VeilColor.BLACK -> VeilPalette(Color.BLACK, context.getColor(android.R.color.system_accent1_200))
-    VeilColor.GRAPHITE -> VeilPalette(0xFF1F1E23.toInt(), context.getColor(android.R.color.system_accent1_100))
+    VeilColor.BLACK -> VeilPalette(
+        Color.BLACK,
+        context.getColor(android.R.color.system_accent1_200),
+        glassTint = Color.argb(40, 8, 8, 10),
+    )
+    VeilColor.GRAPHITE -> VeilPalette(
+        0xFF1F1E23.toInt(),
+        context.getColor(android.R.color.system_accent1_100),
+        glassTint = Color.argb(58, 40, 39, 46),
+    )
     VeilColor.WALLPAPER -> VeilPalette(
         context.getColor(android.R.color.system_accent1_800),
         context.getColor(android.R.color.system_accent1_100),
+        glassTint = context.getColor(android.R.color.system_accent1_600).let {
+            Color.argb(56, Color.red(it), Color.green(it), Color.blue(it))
+        },
     )
     VeilColor.LIGHT -> VeilPalette(
         context.getColor(android.R.color.system_neutral1_50),
         context.getColor(android.R.color.system_accent1_400),
+        glassTint = context.getColor(android.R.color.system_neutral1_10).let {
+            Color.argb(100, Color.red(it), Color.green(it), Color.blue(it))
+        },
+        glassDark = false,
     )
 }
 
@@ -35,23 +59,49 @@ fun VeilLook.palette(context: Context): VeilPalette {
     val glow = when (val e = edge) {
         EdgeColor.Theme -> base.glow
         EdgeColor.None -> Color.TRANSPARENT
+        EdgeColor.Clear -> Color.argb(150, 255, 255, 255)
         is EdgeColor.Custom -> e.argb
     }
-    return VeilPalette(base.veil, glow)
+    return base.copy(glow = glow, colorless = edge == EdgeColor.Clear)
 }
 
 /**
  * Draws the animation at a reveal progress (0 = covered, 1 = revealed) on a plain Canvas, so the same code
  * draws the in-app preview and the live overlay. [vertical] says the crease runs top to bottom: true on the
  * inner screen when it's wider than tall, and on the cover screen when it's upright (the phone opens like a book).
+ *
+ * The built-in animations in a solid color are painted here. Liquid glass, custom animations and Stretch are
+ * drawn from their [RevealGeometry] by [LiquidGlass]. [density] is pixels per dp, scaled down for the preview.
  */
 class VeilPainter(private val density: Float) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val liquid = LiquidGlass(density)
 
-    fun draw(c: Canvas, w: Float, h: Float, progress: Float, look: VeilLook, palette: VeilPalette, vertical: Boolean) {
+    /**
+     * [geometry] is this frame's [Reveal.geometry] if the caller has it already. [blurOn] says the blur behind the
+     * cover is really there. [screenRadius] is the screen's corner radius.
+     */
+    fun draw(
+        c: Canvas,
+        w: Float,
+        h: Float,
+        progress: Float,
+        look: VeilLook,
+        palette: VeilPalette,
+        vertical: Boolean,
+        speed: Float = 0f,
+        geometry: RevealGeometry? = null,
+        blurOn: Boolean = false,
+        screenRadius: Float = 0f,
+    ) {
         val p = progress.coerceIn(0f, 1f)
         if (p >= 0.999f || w <= 0f || h <= 0f) return
+        if (Reveal.shaded(look)) {
+            val g = geometry ?: Reveal.geometry(look, w, h, p, vertical, speed, density, screenRadius) ?: return
+            liquid.draw(c, w, h, g, palette, look, p, speed, blurOn)
+            return
+        }
         val fade = 1f - smoothstep(0.86f, 1f, p)
         when (look.style) {
             VeilStyle.DOORS -> doors(c, w, h, p, fade, palette, vertical)
@@ -60,58 +110,18 @@ class VeilPainter(private val density: Float) {
             VeilStyle.CURTAIN -> curtain(c, w, h, p, palette, look.from)
             VeilStyle.BLINDS -> blinds(c, w, h, p, fade, palette, vertical)
             VeilStyle.FADE -> plainFade(c, w, h, p, palette)
-            // Glass styles draw their panes with [drawPanes] (the blur itself comes from the window or the preview).
-            VeilStyle.BLUR, VeilStyle.BLUR_SWEEP, VeilStyle.FROSTED_DOORS -> Unit
+            VeilStyle.FOCUS -> focus(c, w, h, p, palette, blurOn)
+            // Always drawn by the shader (see [Reveal.shaded]).
+            VeilStyle.STRETCH -> Unit
         }
     }
 
-    /** The tint and light of each glass pane, at its place on the screen. */
-    fun drawPanes(c: Canvas, panes: List<GlassPane>, palette: VeilPalette) {
-        for (pane in panes) {
-            c.withTranslation(pane.left, pane.top) { drawPane(this, pane.width, pane.height, pane, palette) }
-        }
-    }
-
-    /** One glass pane in its own coordinates (0, 0 to [w], [h]): the tint, then light along its moving edge. */
-    fun drawPane(c: Canvas, w: Float, h: Float, pane: GlassPane, palette: VeilPalette) {
+    /** Focus in a color: the blur clears (that's the window's) and a light tint of the color goes with it. */
+    private fun focus(c: Canvas, w: Float, h: Float, p: Float, pal: VeilPalette, blurOn: Boolean) {
         fill.shader = null
-        fill.color = withAlpha(palette.veil, (pane.tint * 255).toInt())
+        val tint = if (blurOn) FOCUS_TINT else FOCUS_TINT_WITHOUT_BLUR
+        fill.color = withAlpha(pal.veil, (tint * (1f - p) * 255).toInt())
         c.drawRect(0f, 0f, w, h, fill)
-        val lead = pane.lead ?: return
-        val glow = palette.glow
-        if (Color.alpha(glow) == 0) return
-        val lift = 28 * density
-        val strong = withAlpha(glow, (0.38f * 255).toInt())
-        val none = withAlpha(glow, 0)
-        fill.color = Color.WHITE
-        when (lead) {
-            Side.LEFT -> {
-                fill.shader = LinearGradient(0f, 0f, lift, 0f, strong, none, Shader.TileMode.CLAMP)
-                c.drawRect(0f, 0f, lift, h, fill)
-            }
-            Side.RIGHT -> {
-                fill.shader = LinearGradient(w - lift, 0f, w, 0f, none, strong, Shader.TileMode.CLAMP)
-                c.drawRect(w - lift, 0f, w, h, fill)
-            }
-            Side.TOP -> {
-                fill.shader = LinearGradient(0f, 0f, 0f, lift, strong, none, Shader.TileMode.CLAMP)
-                c.drawRect(0f, 0f, w, lift, fill)
-            }
-            Side.BOTTOM -> {
-                fill.shader = LinearGradient(0f, h - lift, 0f, h, none, strong, Shader.TileMode.CLAMP)
-                c.drawRect(0f, h - lift, w, h, fill)
-            }
-        }
-        fill.shader = null
-        line.strokeWidth = 1.5f * density
-        line.color = withAlpha(glow, (0.9f * 255).toInt())
-        val inset = line.strokeWidth / 2f
-        when (lead) {
-            Side.LEFT -> c.drawLine(inset, 0f, inset, h, line)
-            Side.RIGHT -> c.drawLine(w - inset, 0f, w - inset, h, line)
-            Side.TOP -> c.drawLine(0f, inset, w, inset, line)
-            Side.BOTTOM -> c.drawLine(0f, h - inset, w, h - inset, line)
-        }
     }
 
     /** Two panels slide apart from the crease; their inner edges catch the light. */
@@ -327,5 +337,9 @@ class VeilPainter(private val density: Float) {
 
     private companion object {
         const val SLATS = 12
+
+        /** Focus's tint over real blur, and over nothing when this phone can't blur other windows. */
+        const val FOCUS_TINT = 0.30f
+        const val FOCUS_TINT_WITHOUT_BLUR = 0.88f
     }
 }

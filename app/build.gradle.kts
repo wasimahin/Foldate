@@ -24,8 +24,8 @@ android {
         applicationId = "app.foldate"
         minSdk = 34
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.4.0-beta.1"
+        versionCode = 9
+        versionName = "0.4.0-beta.4"
         buildConfigField("boolean", "BRIDGE", "false")
         buildConfigField("String", "UPDATE_REPO", "\"wasimahin/Foldate\"")
     }

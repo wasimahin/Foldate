@@ -1,26 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.foldate.update
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import app.foldate.BuildConfig
+import app.foldate.MainActivity
+import app.foldate.R
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
 
 /** Update settings, kept on the phone. */
 data class UpdatePrefs(val autoCheck: Boolean = true, val beta: Boolean = true, val skipped: String = "")
@@ -57,7 +62,11 @@ class Updater(private val context: Context) {
     fun setPrefs(change: (UpdatePrefs) -> UpdatePrefs) {
         val next = change(_settings.value)
         _settings.value = next
-        prefs.edit().putBoolean("auto", next.autoCheck).putBoolean("beta", next.beta).putString("skip", next.skipped).apply()
+        prefs.edit {
+            putBoolean("auto", next.autoCheck)
+            putBoolean("beta", next.beta)
+            putString("skip", next.skipped)
+        }
     }
 
     private fun loadPrefs() = UpdatePrefs(
@@ -83,7 +92,7 @@ class Updater(private val context: Context) {
                 Releases.pickUpdate(json, installed, _settings.value.beta)
             }
         }
-        prefs.edit().putLong("last", System.currentTimeMillis()).apply()
+        prefs.edit { putLong("last", System.currentTimeMillis()) }
         _state.value = result.fold(
             onSuccess = { r ->
                 when {
@@ -95,6 +104,54 @@ class Updater(private val context: Context) {
             onFailure = { if (manual) UpdateState.Failed("Couldn't reach GitHub: ${it.message}") else UpdateState.Idle },
         )
     }
+
+    /**
+     * From the background, while the animation runs: at most once a day, ask GitHub, and if there's an update, say so
+     * once with a notification. Foldate mostly works without being opened, so this is how most people hear of one.
+     */
+    suspend fun checkInBackground() {
+        if (!enabled || !_settings.value.autoCheck) return
+        if (System.currentTimeMillis() - lastChecked < BACKGROUND_GAP_MS) return
+        if (_state.value != UpdateState.Idle) return
+        check(manual = false)
+        val release = (_state.value as? UpdateState.Available)?.release ?: return
+        if (prefs.getString("notified", null) == release.version) return
+        if (notifyAvailable(release)) prefs.edit { putString("notified", release.version) }
+    }
+
+    /** Opened from the update notification: show the update even if the last check was moments ago. */
+    suspend fun showFromNotification() {
+        if (_state.value !is UpdateState.Available) check(manual = false)
+    }
+
+    /** Whether the notification went out (not if notifications are off for Foldate). */
+    private fun notifyAvailable(release: Release): Boolean {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        if (!nm.areNotificationsEnabled()) return false
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "When a new version of Foldate is out"
+            },
+        )
+        val open = PendingIntent.getActivity(
+            context,
+            2,
+            Intent(context, MainActivity::class.java).setAction(ACTION_SHOW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Foldate ${release.version} is out")
+            .setContentText(if (release.prerelease) "A new beta. Tap to see what's new and update." else "Tap to see what's new and update.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        nm.notify(NOTIFICATION_ID, n)
+        return true
+    }
+
+    /** When Foldate last asked GitHub for updates (0 if never). */
+    val lastChecked: Long get() = prefs.getLong("last", 0)
 
     fun later() {
         _state.value = UpdateState.Idle
@@ -154,9 +211,7 @@ class Updater(private val context: Context) {
             val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(context.packageName)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-                }
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
             val id = installer.createSession(params)
             installer.openSession(id).use { session ->
@@ -175,7 +230,7 @@ class Updater(private val context: Context) {
 
     fun openInstallPermission() {
         context.startActivity(
-            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
@@ -191,6 +246,8 @@ class Updater(private val context: Context) {
     }
 
     private fun open(url: String): HttpURLConnection {
+        // Only GitHub, only over HTTPS (redirects from GitHub to its download hosts stay on HTTPS).
+        require(Releases.trusted(url)) { "Refused a download link that isn't on GitHub over HTTPS" }
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 10_000
         conn.readTimeout = 20_000
@@ -205,6 +262,12 @@ class Updater(private val context: Context) {
 
     companion object {
         private const val MIN_GAP_MS = 30 * 60_000L
+        private const val BACKGROUND_GAP_MS = 24 * 60 * 60_000L
+        private const val CHANNEL = "updates"
+        private const val NOTIFICATION_ID = 11
+
+        /** The update notification opens the app with this action. */
+        const val ACTION_SHOW = "app.foldate.SHOW_UPDATE"
     }
 }
 
@@ -213,18 +276,27 @@ class InstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                @Suppress("DEPRECATION")
-                val confirm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-                } else {
-                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                }
+                val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                 confirm?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
             PackageInstaller.STATUS_SUCCESS -> Unit // The app restarts as the new version.
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                (context.applicationContext as? app.foldate.FoldateApp)?.container?.updater?.onInstallFailed(
+                    "Update not installed: the install was cancelled. Tap Update to try again.",
+                )
+            }
             else -> {
+                val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "unknown error"
-                val text = "Update not installed: $msg"
+                val text = if (status == PackageInstaller.STATUS_FAILURE_CONFLICT || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE) {
+                    // Android only updates an app in place with an update signed by the same key: a test build
+                    // installed from a computer has a different one.
+                    "Android won't update this copy of Foldate in place, because it was signed differently (for " +
+                        "example, a test build). Uninstall it, then install the new version from GitHub once; after " +
+                        "that, updates install here."
+                } else {
+                    "Update not installed: $msg"
+                }
                 (context.applicationContext as? app.foldate.FoldateApp)?.container?.updater?.onInstallFailed(text)
                 Toast.makeText(context, text, Toast.LENGTH_LONG).show()
             }

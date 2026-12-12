@@ -5,9 +5,15 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- The "Fold animation is on" notification, with its Turn off button. Optional. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Ask once to be left running in the background, so the animation isn't stopped to save battery. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Updates: ask GitHub for new releases and download them. Foldate uses the network for nothing else. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Turn the animation back on after a restart, if it was on. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Lab: keep recording sensors while the phone is folded. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
@@ -41,6 +47,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Split: opens a saved pair side by side (from Foldate, its icon's shortcuts, or a pinned icon). -->
+        <activity
+            android:name=".split.PairActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Foldate">
+            <intent-filter>
+                <action android:name="app.foldate.OPEN_PAIR" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".motion.MotionService"
             android:exported="false"
@@ -48,6 +67,20 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Follows the hinge angle to animate unfolding and switch to the inner screen early" />
+        </service>
+        <!-- Quick Settings: turn the animation on and off. -->
+        <service
+            android:name=".motion.AnimationTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_fold"
+            android:label="Fold animation"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
         </service>
         <!-- Shizuku hands Foldate its binder through this provider (optional boost). -->
         <provider
@@ -61,6 +94,15 @@
         <receiver
             android:name=".update.InstallResultReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".motion.StartAgain"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".lab.LabService"

@@ -2,19 +2,22 @@
 package app.foldate.update
 
 import android.content.Intent
-import android.net.Uri
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,11 +31,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.foldate.AppMark
 import app.foldate.BuildConfig
+import app.foldate.ui.FoldIcons
+import app.foldate.ui.LinkRow
+import app.foldate.ui.PageColumn
+import app.foldate.ui.RowDivider
+import app.foldate.ui.Section
+import app.foldate.ui.SettingRow
+import app.foldate.ui.StatusPill
+import app.foldate.ui.SwitchRow
 import kotlinx.coroutines.launch
 
 /** Checks for an update when the app opens and shows the prompt. Put once at the top of the app. */
@@ -52,7 +66,7 @@ fun UpdatePrompt(updater: Updater) {
                     Text("You have ${updater.installed}.${if (s.release.prerelease) " This is a beta." else ""}")
                     if (s.release.notes.isNotBlank()) {
                         Text(
-                            s.release.notes.trim().take(1_500),
+                            plainNotes(s.release.notes),
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -97,67 +111,134 @@ fun UpdatePrompt(updater: Updater) {
             text = { Text(s.message) },
             confirmButton = { TextButton(onClick = { updater.later() }) { Text("OK") } },
         )
-        is UpdateState.UpToDate -> AlertDialog(
-            onDismissRequest = { updater.later() },
-            title = { Text("Up to date") },
-            text = { Text(s.message) },
-            confirmButton = { TextButton(onClick = { updater.later() }) { Text("OK") } },
-        )
-        UpdateState.Idle, UpdateState.Checking -> Unit
+        // About shows these where you asked.
+        UpdateState.Idle, UpdateState.Checking, is UpdateState.UpToDate -> Unit
     }
 }
 
-/** About Foldate: version, updates, project links. */
+/** About Foldate, as a page: the version, updates and the project's links. */
 @Composable
-fun AboutDialog(updater: Updater, onClose: () -> Unit) {
+fun AboutScreen(updater: Updater) {
     val context = LocalContext.current
     val prefs by updater.settings.collectAsStateWithLifecycle()
     val state by updater.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val repo = "https://github.com/${BuildConfig.UPDATE_REPO}"
+    val repo = "https://github.com/${BuildConfig.UPDATE_REPO.ifEmpty { "wasimahin/Foldate" }}"
     fun open(url: String) = runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
-
     var licence by remember { mutableStateOf<String?>(null) }
     licence?.let { asset -> LicenceDialog(asset) { licence = null } }
 
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Foldate ${updater.installed}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    "Free and open source. Foldate has no ads, no tracking and no account. Its only network use is " +
-                        "checking GitHub for updates, which you can turn off here.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (updater.enabled) {
-                    SwitchLine("Check for updates when I open Foldate", prefs.autoCheck) { on -> updater.setPrefs { it.copy(autoCheck = on) } }
-                    SwitchLine("Include beta versions", prefs.beta) { on -> updater.setPrefs { it.copy(beta = on) } }
-                    TextButton(
-                        onClick = { scope.launch { updater.check(manual = true) } },
-                        enabled = state !is UpdateState.Checking,
-                    ) { Text(if (state is UpdateState.Checking) "Checking…" else "Check now") }
-                } else {
-                    Text("This is a test build; it doesn't update itself.", style = MaterialTheme.typography.bodySmall)
-                }
-                HorizontalDivider()
-                Text(
-                    "Licensed under the GNU GPL, version 3 or later. © 2026 Wasi Mahin and the Foldate contributors.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Row {
-                    TextButton(onClick = { licence = "licenses/GPL-3.0.txt" }) { Text("Foldate licence") }
-                    TextButton(onClick = { licence = "licenses/notices.txt" }) { Text("Open-source notices") }
-                }
-                TextButton(onClick = { open(repo) }) { Text("Project on GitHub") }
-                TextButton(onClick = { open("$repo/issues/new/choose") }) { Text("Report a problem or suggest an idea") }
-                TextButton(onClick = { open("$repo/blob/main/PRIVACY.md") }) { Text("Privacy") }
+    PageColumn {
+        Column(
+            Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AppMark(size = 76.dp)
+            Text("Foldate", style = MaterialTheme.typography.headlineMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Version ${updater.installed}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (updater.installed.contains('-')) StatusPill("Beta", MaterialTheme.colorScheme.tertiary)
             }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
-    )
+            Text(
+                "Free and open source. No ads, no tracking, no account.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+
+        Section(
+            title = "Updates",
+            footer = if (updater.enabled) {
+                "Updates come straight from Foldate's releases on GitHub. Each download is checked against GitHub's " +
+                    "checksum, and Android installs it only if it's signed with the same key as this copy. Checking " +
+                    "is Foldate's only network use."
+            } else {
+                null
+            },
+        ) {
+            if (!updater.enabled) {
+                SettingRow("This build doesn't update itself", subtitle = "Test builds are updated from the computer that made them.", icon = FoldIcons.Download)
+                return@Section
+            }
+            UpdateStatusRow(updater, state) { scope.launch { updater.check(manual = true) } }
+            RowDivider(66.dp)
+            SwitchRow(
+                "Check automatically",
+                prefs.autoCheck,
+                subtitle = "When you open Foldate, and once a day while the animation is on",
+                icon = FoldIcons.Refresh,
+            ) { on -> updater.setPrefs { it.copy(autoCheck = on) } }
+            RowDivider(66.dp)
+            SwitchRow(
+                "Include betas",
+                prefs.beta,
+                subtitle = "New features first, while they're being tested",
+                icon = FoldIcons.Lab,
+                iconTint = MaterialTheme.colorScheme.tertiary,
+            ) { on -> updater.setPrefs { it.copy(beta = on) } }
+        }
+
+        Section(title = "Project") {
+            LinkRow("Source code on GitHub", FoldIcons.Code, external = true) { open(repo) }
+            RowDivider(66.dp)
+            LinkRow("Report a problem or suggest an idea", FoldIcons.Bug, external = true) { open("$repo/issues/new/choose") }
+            RowDivider(66.dp)
+            LinkRow("Privacy", FoldIcons.Shield, external = true) { open("$repo/blob/main/PRIVACY.md") }
+        }
+
+        Section(
+            title = "Licences",
+            footer = "Licensed under the GNU GPL, version 3 or later. © 2026 Wasi Mahin and the Foldate contributors.",
+        ) {
+            LinkRow("Foldate's licence", FoldIcons.Doc, subtitle = "GNU GPL 3.0 or later") { licence = "licenses/GPL-3.0.txt" }
+            RowDivider(66.dp)
+            LinkRow("Open-source notices", FoldIcons.Doc) { licence = "licenses/notices.txt" }
+        }
+    }
+}
+
+/** Where updates stand, and the one thing to do about it. */
+@Composable
+private fun UpdateStatusRow(updater: Updater, state: UpdateState, onCheck: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val c = MaterialTheme.colorScheme
+    val last = updater.lastChecked
+    val lastText = if (last > 0) "Last checked ${DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}" else "Not checked yet"
+    when (state) {
+        is UpdateState.Available -> SettingRow(
+            "Version ${state.release.version} is ready",
+            subtitle = if (state.release.prerelease) "A beta" else "A new release",
+            icon = FoldIcons.Download,
+            iconTint = c.tertiary,
+        ) {
+            Button(onClick = { scope.launch { updater.download(state.release) } }) { Text("Update") }
+        }
+        is UpdateState.Downloading -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Downloading ${state.release.version}", style = MaterialTheme.typography.bodyLarge)
+            LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+        }
+        is UpdateState.Installing -> SettingRow("Installing ${state.release.version}", subtitle = "Confirm when Android asks", icon = FoldIcons.Download)
+        else -> SettingRow(
+            when (state) {
+                UpdateState.Checking -> "Checking…"
+                is UpdateState.UpToDate -> "You're up to date"
+                else -> "Foldate ${updater.installed}"
+            },
+            subtitle = if (state is UpdateState.UpToDate) state.message else lastText,
+            icon = if (state is UpdateState.UpToDate) FoldIcons.Check else FoldIcons.Refresh,
+            iconTint = if (state is UpdateState.UpToDate) c.tertiary else c.primary,
+        ) {
+            if (state == UpdateState.Checking) {
+                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+            } else {
+                FilledTonalButton(onClick = onCheck) { Text("Check now") }
+            }
+        }
+    }
 }
 
 /** Shows a licence text bundled in the app's assets. */
@@ -181,10 +262,20 @@ private fun LicenceDialog(asset: String, onClose: () -> Unit) {
     )
 }
 
-@Composable
-private fun SwitchLine(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = onChange)
+/** A release's notes, written in Markdown for GitHub, as plain text for the prompt. */
+internal fun plainNotes(markdown: String, max: Int = 1_500): String {
+    val text = markdown.lines().joinToString("\n") { line ->
+        val t = line.trimEnd()
+        when {
+            t.startsWith("### ") -> t.removePrefix("### ").uppercase()
+            t.startsWith("## ") -> t.removePrefix("## ")
+            t.startsWith("- ") -> "• " + t.removePrefix("- ")
+            else -> t
+        }
     }
+        .replace("**", "")
+        .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
+        .replace("`", "")
+        .trim()
+    return if (text.length <= max) text else text.take(max).substringBeforeLast(' ') + "…"
 }
