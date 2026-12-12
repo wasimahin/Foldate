@@ -523,14 +523,18 @@ object Reveal {
     /** How far in from a glass edge real glass would bend the image: the shader's bezel. */
     const val LENS_DP = 26f
 
+    /** The most pieces whose edges get their own blur. */
+    private const val MAX_LENSED = 4
+
     /**
      * Glass's blur, made to look bent near its edges: along every edge of a piece that shows on the screen, the blur
      * gets two strips that blur more ([BlurRegion.edge]), strongest at the rim, as the image smears where a thick
      * edge bends it. They sit beside the body, never over it, since the system doesn't promise which of two
-     * overlapping blurs wins. Openings and feathered edges keep their blur as it is.
+     * overlapping blurs wins. Openings and feathered edges keep their blur as it is, and so do animations of many
+     * pieces (Blinds): every region is a blur pass each frame, and on One UI a view of its own.
      */
     private fun lensed(g: RevealGeometry, w: Float, h: Float, dp: Float): RevealGeometry {
-        if (g.hole != null || g.soft > 0.5f) return g
+        if (g.hole != null || g.soft > 0.5f || g.blur.size > MAX_LENSED) return g
         val lens = LENS_DP * dp
         val out = ArrayList<BlurRegion>(g.blur.size * 5)
         for (region in g.blur) {
