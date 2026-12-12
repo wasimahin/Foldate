@@ -15,10 +15,19 @@ if [ -e "$KEY" ]; then
   exit 1
 fi
 
-KEYTOOL="$(command -v keytool || true)"
-if [ -z "$KEYTOOL" ] && [ -n "${JAVA_HOME:-}" ]; then KEYTOOL="$JAVA_HOME/bin/keytool"; fi
-if [ ! -x "$KEYTOOL" ]; then KEYTOOL="/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool"; fi
-if [ ! -x "$KEYTOOL" ]; then echo "keytool not found. Install Android Studio or a JDK, then run this again."; exit 1; fi
+# Find a keytool that works. On a Mac without Java, /usr/bin/keytool is only a placeholder that asks you to install
+# Java, so try JAVA_HOME and Android Studio's own Java first, and anything on the PATH only if it actually runs.
+KEYTOOL=""
+for candidate in \
+  "${JAVA_HOME:+$JAVA_HOME/bin/keytool}" \
+  "/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool" \
+  "$(command -v keytool || true)"; do
+  if [ -n "$candidate" ] && [ -x "$candidate" ] && "$candidate" -help >/dev/null 2>&1; then
+    KEYTOOL="$candidate"
+    break
+  fi
+done
+if [ -z "$KEYTOOL" ]; then echo "keytool not found. Install Android Studio or a JDK, then run this again."; exit 1; fi
 
 echo "Creating $KEY."
 echo "Choose a long password and save it in your password manager first. keytool asks for it twice."
