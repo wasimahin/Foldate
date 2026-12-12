@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.foldate.update
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReleasesTest {
+    @Test
+    fun versionsCompareLikeSemver() {
+        assertTrue(Releases.compare("0.4.0", "0.3.0") > 0)
+        assertTrue(Releases.compare("v0.10.0", "0.9.9") > 0)
+        assertTrue(Releases.compare("1.0.0", "1.0.0-beta.2") > 0)
+        assertTrue(Releases.compare("1.0.0-beta.10", "1.0.0-beta.2") > 0)
+        assertTrue(Releases.compare("1.0.0-beta.1", "1.0.0-alpha.9") > 0)
+        assertTrue(Releases.compare("0.4.0-lab", "0.4.0") < 0)
+        assertEquals(0, Releases.compare("v1.2.3", "1.2.3+build.7"))
+        assertEquals(0, Releases.compare("1.2", "1.2.0"))
+    }
+
+    private fun release(tag: String, pre: Boolean = false, draft: Boolean = false, apk: String? = "Foldate-${tag.removePrefix("v")}.apk") = """
+        {"tag_name":"$tag","name":"Foldate $tag","body":"Notes for $tag","draft":$draft,"prerelease":$pre,
+         "html_url":"https://github.com/o/r/releases/tag/$tag",
+         "assets":[
+           {"name":"SHA256SUMS.txt","browser_download_url":"https://x/sums","size":100},
+           ${if (apk == null) "" else """{"name":"$apk","browser_download_url":"https://x/$apk","size":2600000,"digest":"sha256:ABCDEF"}"""}
+         ]}
+    """.trimIndent().let { if (apk == null) it.replace(",\n   ]", "]").replace("},\n  \n ]", "}]") else it }
+
+    private fun list(vararg r: String) = "[" + r.joinToString(",") + "]"
+
+    @Test
+    fun picksTheNewestInstallableRelease() {
+        val json = list(release("v0.5.0-beta.1", pre = true), release("v0.4.1"), release("v0.4.0"), release("v0.6.0", draft = true))
+        val stable = Releases.pickUpdate(json, installed = "0.4.0", includeBeta = false)!!
+        assertEquals("0.4.1", stable.version)
+        assertEquals("Foldate-0.4.1.apk", stable.apkName)
+        assertEquals("abcdef", stable.sha256)
+
+        val beta = Releases.pickUpdate(json, installed = "0.4.0", includeBeta = true)!!
+        assertEquals("0.5.0-beta.1", beta.version)
+        assertTrue(beta.prerelease)
+    }
+
+    @Test
+    fun offersNothingWhenUpToDateOrNoApk() {
+        val json = list(release("v0.4.0"), release("v0.3.0"))
+        assertNull(Releases.pickUpdate(json, installed = "0.4.0", includeBeta = true))
+        assertNull(Releases.pickUpdate(list(release("v0.9.0", apk = null)), installed = "0.4.0", includeBeta = true))
+        // The bridge test build is never offered.
+        assertNull(Releases.pickUpdate(list(release("v0.9.0", apk = "Foldate-0.9.0-bridge.apk")), installed = "0.4.0", includeBeta = true))
+    }
+
+    @Test
+    fun aLabBuildUpdatesToTheRelease() {
+        val r = Releases.pickUpdate(list(release("v0.4.0")), installed = "0.4.0-lab", includeBeta = false)
+        assertEquals("0.4.0", r?.version)
+    }
+}

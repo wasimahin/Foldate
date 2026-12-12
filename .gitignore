@@ -1,0 +1,28 @@
+# Build output
+.gradle/
+.kotlin/
+build/
+/captures
+.externalNativeBuild
+.cxx
+
+# Local machine and IDE
+/local.properties
+/.idea/
+*.iml
+.DS_Store
+__pycache__/
+
+# Signing: never commit keys or their passwords
+keystore.properties
+*.jks
+*.keystore
+
+# Built APKs go to GitHub Releases, not git
+dist/
+
+# Local analysis pages (published separately)
+/fold8-*.html
+
+# Scratch recordings from the Lab tab
+lab-*.csv

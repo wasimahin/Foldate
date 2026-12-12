@@ -1,0 +1,325 @@
+1797036055.936 adb reverse tcp:47474: rc=1 adb: error: cannot bind listener: Address already in use
+1797036055.936 waiting for Foldate on port 47474 (live)
+1797036140.079 Foldate connected
+1797036140.097 RUN state reset -> rc=0 (17 ms) ''
+1797036140.108 RUN print-states -> rc=0 (10 ms) "Supported states: [\n  DeviceState{identifier=0, name='CLOSED', app_accessible=true, cancel_when_requester_not_on_top=fal"
+1797036140.149 RUN print-state -> rc=0 (13 ms) '0'
+1797036184.177 angle 5
+1797036184.249 RUN state 3 -> rc=0 (20 ms) ''
+1797036184.249 APP early wake: asked for OPENED
+1797036184.354 angle 27
+1797036184.433 angle 39
+1797036184.513 angle 50
+1797036184.633 angle 60
+1797036184.713 angle 75
+1797036184.794 angle 89
+1797036184.856 RUN state reset -> rc=0 (12 ms) ''
+1797036184.856 APP early wake: let go (One UI caught up)
+1797036184.873 angle 99
+1797036184.953 angle 113
+1797036185.019 APP unfold 1: From the cover screen, asked for the inner screen at 5° (+50 ms), inner screen took over at 5° (+163 ms), fully revealed at 118° (+839 ms), opened past the reveal range, early wake let go: One UI caught up. 68 frames, 1 slow, worst 91 ms.
+1797036185.034 angle 126
+1797036185.113 angle 140
+1797036185.234 angle 151
+1797036185.353 angle 165
+1797036185.393 angle 175
+1797036187.634 angle 159
+1797036187.795 angle 149
+1797036187.873 angle 139
+1797036187.954 angle 123
+1797036188.034 angle 105
+1797036188.314 angle 94
+1797036188.754 angle 104
+1797036188.914 angle 119
+1797036188.994 angle 129
+1797036189.114 angle 143
+1797036189.195 angle 162
+1797036189.234 angle 175
+1797036189.235 APP fold 2: Fold from 159°, clear (+1599 ms), opened again. 186 frames, 0 slow, worst 16 ms.
+1797036190.434 angle 164
+1797036190.834 angle 151
+1797036192.128 APP fold 3: Fold from 164°, clear (+1691 ms), rested at 151° while folding, so it cleared. 199 frames, 0 slow, worst 8 ms.
+1797036192.715 angle 163
+1797036192.754 angle 177
+1797036198.475 angle 160
+1797036198.555 angle 142
+1797036198.634 angle 130
+1797036198.714 angle 117
+1797036198.834 angle 103
+1797036198.914 angle 88
+1797036198.997 angle 73
+1797036199.154 angle 63
+1797036199.274 angle 49
+1797036199.314 angle 39
+1797036199.395 angle 24
+1797036199.474 angle 13
+1797036199.834 angle 2
+1797036200.555 APP fold 4: Fold from 160°, cover screen took over at 2° (+1498 ms), clear (+2075 ms), cleared on the cover screen. 228 frames, 3 slow, worst 74 ms.
+1797036204.673 angle 7
+1797036204.760 RUN state 3 -> rc=0 (35 ms) ''
+1797036204.760 APP early wake: asked for OPENED
+1797036204.873 angle 19
+1797036205.033 angle 33
+1797036205.153 angle 44
+1797036205.313 angle 55
+1797036205.434 angle 66
+1797036205.594 angle 77
+1797036205.754 angle 90
+1797036205.820 RUN state reset -> rc=0 (17 ms) ''
+1797036205.820 APP early wake: let go (One UI caught up)
+1797036205.913 angle 100
+1797036205.935 APP unfold 5: From the cover screen, asked for the inner screen at 7° (+50 ms), inner screen took over at 7° (+171 ms), fully revealed at 101° (+1259 ms), opened past the reveal range, early wake let go: One UI caught up. 120 frames, 1 slow, worst 83 ms.
+1797036206.233 angle 113
+1797036206.354 angle 125
+1797036206.433 angle 145
+1797036206.514 angle 159
+1797036206.554 angle 171
+1797036208.674 angle 161
+1797036208.875 angle 151
+1797036209.113 angle 140
+1797036209.354 angle 129
+1797036209.633 angle 118
+1797036209.874 angle 107
+1797036210.354 angle 97
+1797036210.994 angle 110
+1797036211.195 angle 124
+1797036211.354 angle 136
+1797036211.474 angle 146
+1797036211.519 APP fold 6: Fold from 161°, clear (+2842 ms), opened again. 334 frames, 0 slow, worst 16 ms.
+1797036211.634 angle 156
+1797036211.994 angle 168
+1797036212.354 angle 155
+1797036212.475 angle 144
+1797036212.674 angle 132
+1797036212.794 angle 120
+1797036212.994 angle 109
+1797036213.154 angle 99
+1797036213.434 angle 88
+1797036213.514 angle 78
+1797036213.594 angle 59
+1797036213.674 angle 42
+1797036213.754 angle 29
+1797036214.194 angle 17
+1797036214.274 angle 4
+1797036214.990 APP fold 7: Fold from 155°, cover screen took over at 4° (+2055 ms), clear (+2633 ms), cleared on the cover screen. 294 frames, 3 slow, worst 83 ms.
+1797036220.292 angle 7
+1797036220.363 RUN state 3 -> rc=0 (19 ms) ''
+1797036220.363 APP early wake: asked for OPENED
+1797036220.404 angle 20
+1797036220.473 angle 32
+1797036220.554 angle 44
+1797036220.673 angle 55
+1797036220.793 angle 66
+1797036220.913 angle 76
+1797036221.034 angle 88
+1797036221.093 RUN state reset -> rc=0 (12 ms) ''
+1797036221.094 APP early wake: let go (One UI caught up)
+1797036221.155 angle 103
+1797036221.233 angle 113
+1797036221.240 APP unfold 8: From the cover screen, asked for the inner screen at 7° (+51 ms), inner screen took over at 20° (+151 ms), fully revealed at 107° (+941 ms), opened past the reveal range, early wake let go: One UI caught up. 84 frames, 1 slow, worst 74 ms.
+1797036221.354 angle 126
+1797036221.714 angle 138
+1797036221.914 angle 148
+1797036222.034 angle 163
+1797036222.113 angle 177
+1797036223.194 angle 167
+1797036223.314 angle 153
+1797036223.394 angle 141
+1797036223.473 angle 130
+1797036223.554 angle 115
+1797036223.634 angle 103
+1797036223.755 angle 88
+1797036223.834 angle 77
+1797036223.913 angle 62
+1797036223.993 angle 49
+1797036224.073 angle 35
+1797036224.194 angle 22
+1797036224.354 angle 11
+1797036225.296 APP fold 9: Fold from 167°, cover screen took over at 11° (+1520 ms), clear (+2100 ms), cleared on the cover screen. 229 frames, 3 slow, worst 91 ms.
+1797036233.111 angle 5
+1797036233.184 RUN state 3 -> rc=0 (22 ms) ''
+1797036233.184 APP early wake: asked for OPENED
+1797036233.275 angle 26
+1797036233.353 angle 38
+1797036233.435 angle 51
+1797036233.513 angle 65
+1797036233.594 angle 75
+1797036233.674 angle 88
+1797036233.739 RUN state reset -> rc=0 (13 ms) ''
+1797036233.740 APP early wake: let go (One UI caught up)
+1797036233.753 angle 99
+1797036233.874 angle 111
+1797036233.905 APP unfold 10: From the cover screen, asked for the inner screen at 5° (+50 ms), inner screen took over at 5° (+146 ms), fully revealed at 114° (+794 ms), opened past the reveal range, early wake let go: One UI caught up. 52 frames, 3 slow, worst 99 ms.
+1797036234.193 angle 101
+1797036234.316 angle 89
+1797036234.394 angle 78
+1797036235.234 angle 88
+1797036235.515 angle 99
+1797036235.839 APP fold 11: Fold from 101°, clear (+1643 ms), opened again. 190 frames, 1 slow, worst 33 ms.
+1797036235.954 angle 88
+1797036236.074 angle 76
+1797036236.193 angle 64
+1797036236.594 angle 50
+1797036236.633 angle 37
+1797036236.714 angle 26
+1797036236.834 angle 15
+1797036237.735 APP fold 12: Fold from 88°, cover screen took over at 15° (+1200 ms), clear (+1778 ms), cleared on the cover screen. 178 frames, 3 slow, worst 108 ms.
+1797036242.392 angle 5
+1797036242.462 RUN state 3 -> rc=0 (18 ms) ''
+1797036242.462 APP early wake: asked for OPENED
+1797036242.524 angle 19
+1797036242.594 angle 33
+1797036242.673 angle 45
+1797036242.793 angle 57
+1797036242.913 angle 69
+1797036243.033 angle 79
+1797036243.193 angle 90
+1797036243.255 RUN state reset -> rc=0 (12 ms) ''
+1797036243.255 APP early wake: let go (One UI caught up)
+1797036243.357 APP unfold 13: From the cover screen, asked for the inner screen at 5° (+50 ms), inner screen took over at 5° (+145 ms), fully revealed at 95° (+962 ms), opened past the reveal range, early wake let go: One UI caught up. 69 frames, 1 slow, worst 241 ms.
+1797036243.513 angle 76
+1797036243.593 angle 63
+1797036243.793 angle 50
+1797036244.474 angle 61
+1797036244.594 angle 50
+1797036244.674 angle 39
+1797036244.753 angle 29
+1797036244.834 angle 15
+1797036244.914 angle 2
+1797036245.637 APP fold 14: Fold from 76°, cover screen took over at 2° (+1542 ms), clear (+2121 ms), cleared on the cover screen. 232 frames, 2 slow, worst 91 ms.
+1797036247.169 angle 11
+1797036247.237 RUN state 3 -> rc=0 (15 ms) ''
+1797036247.238 APP early wake: asked for OPENED
+1797036247.318 angle 27
+1797036247.393 angle 38
+1797036247.513 angle 52
+1797036247.633 angle 63
+1797036247.753 angle 73
+1797036247.913 angle 84
+1797036248.353 angle 73
+1797036248.434 angle 61
+1797036248.553 angle 50
+1797036249.034 angle 61
+1797036249.154 angle 76
+1797036249.233 angle 91
+1797036249.253 RUN state reset -> rc=0 (13 ms) ''
+1797036249.253 APP early wake: let go (One UI caught up)
+1797036249.314 angle 101
+1797036249.394 angle 111
+1797036249.474 angle 121
+1797036249.504 APP unfold 15: From the cover screen, asked for the inner screen at 11° (+50 ms), inner screen took over at 11° (+150 ms), fully revealed at 124° (+2331 ms), opened past the reveal range, early wake let go: One UI caught up. 221 frames, 2 slow, worst 108 ms.
+1797036249.594 angle 132
+1797036249.633 angle 145
+1797036249.714 angle 158
+1797036249.754 angle 177
+1797036254.434 angle 166
+1797036254.473 angle 152
+1797036254.514 angle 141
+1797036254.553 angle 131
+1797036254.634 angle 120
+1797036254.914 angle 110
+1797036255.194 angle 99
+1797036255.353 angle 87
+1797036255.474 angle 77
+1797036255.634 angle 65
+1797036255.754 angle 54
+1797036255.874 angle 37
+1797036255.954 angle 25
+1797036256.074 angle 14
+1797036257.315 angle 3
+1797036258.136 APP fold 16: Fold from 166°, cover screen took over at 3° (+3118 ms), clear (+3698 ms), cleared on the cover screen. 400 frames, 5 slow, worst 89 ms.
+1797036261.599 angle 7
+1797036261.675 RUN state 3 -> rc=0 (25 ms) ''
+1797036261.675 APP early wake: asked for OPENED
+1797036261.743 angle 25
+1797036261.793 angle 48
+1797036261.833 angle 62
+1797036261.915 angle 83
+1797036261.994 angle 99
+1797036262.011 RUN state reset -> rc=0 (16 ms) ''
+1797036262.011 APP early wake: let go (One UI caught up)
+1797036262.033 angle 109
+1797036262.113 angle 120
+1797036262.233 angle 135
+1797036262.313 angle 149
+1797036262.334 APP unfold 17: From the cover screen, asked for the inner screen at 7° (+50 ms), inner screen took over at 7° (+163 ms), fully revealed at 151° (+734 ms), opened past the reveal range, early wake let go: One UI caught up. 44 frames, 3 slow, worst 83 ms.
+1797036262.394 angle 163
+1797036262.434 angle 174
+1797036268.314 angle 161
+1797036268.354 angle 150
+1797036268.554 angle 139
+1797036268.674 angle 124
+1797036268.754 angle 107
+1797036268.874 angle 95
+1797036268.994 angle 84
+1797036269.114 angle 71
+1797036269.194 angle 58
+1797036269.274 angle 46
+1797036269.354 angle 35
+1797036269.434 angle 17
+1797036269.514 angle 7
+1797036270.262 APP fold 18: Fold from 161°, cover screen took over at 7° (+1369 ms), clear (+1944 ms), cleared on the cover screen. 199 frames, 4 slow, worst 99 ms.
+1797036270.974 angle 8
+1797036271.047 RUN state 3 -> rc=0 (22 ms) ''
+1797036271.047 APP early wake: asked for OPENED
+1797036271.076 angle 23
+1797036271.156 angle 39
+1797036271.193 angle 51
+1797036271.273 angle 68
+1797036271.353 angle 83
+1797036271.393 angle 94
+1797036271.418 RUN state reset -> rc=0 (13 ms) ''
+1797036271.418 APP early wake: let go (One UI caught up)
+1797036271.474 angle 110
+1797036271.553 angle 120
+1797036271.633 angle 131
+1797036271.713 APP unfold 19: From the cover screen, asked for the inner screen at 8° (+50 ms), inner screen took over at 23° (+161 ms), fully revealed at 136° (+737 ms), opened past the reveal range, early wake let go: One UI caught up. 48 frames, 2 slow, worst 91 ms.
+1797036271.713 angle 146
+1797036271.793 angle 164
+1797036271.834 angle 177
+1797036273.274 angle 163
+1797036273.355 angle 149
+1797036273.434 angle 133
+1797036273.515 angle 119
+1797036273.594 angle 107
+1797036273.715 angle 96
+1797036274.154 angle 106
+1797036274.355 angle 117
+1797036274.474 angle 130
+1797036274.554 angle 140
+1797036274.634 angle 152
+1797036274.679 APP fold 20: Fold from 163°, clear (+1403 ms), opened again. 164 frames, 0 slow, worst 15 ms.
+1797036274.834 angle 163
+1797036274.994 angle 176
+1797036276.715 angle 156
+1797036276.754 angle 146
+1797036276.834 angle 123
+1797036276.914 angle 109
+1797036277.034 angle 94
+1797036277.154 angle 82
+1797036277.434 angle 72
+1797036277.674 angle 83
+1797036277.754 angle 93
+1797036277.834 angle 103
+1797036277.954 angle 120
+1797036278.034 angle 135
+1797036278.083 APP fold 21: Fold from 156°, clear (+1366 ms), opened again. 159 frames, 0 slow, worst 15 ms.
+1797036278.113 angle 147
+1797036279.115 angle 158
+1797036279.194 angle 168
+1797036279.359 APP fold 22: Fold from 147°, clear (+1242 ms), rested at 147° while folding, so it cleared. 147 frames, 0 slow, worst 8 ms.
+1797036282.754 angle 151
+1797036282.835 angle 141
+1797036282.915 angle 131
+1797036282.994 angle 116
+1797036283.073 angle 100
+1797036283.153 angle 84
+1797036283.235 angle 70
+1797036283.314 angle 58
+1797036283.394 angle 40
+1797036283.434 angle 29
+1797036283.474 angle 16
+1797036283.554 angle 6
+1797036284.023 APP fold 23: Fold from 151°, cover screen took over at 6° (+999 ms), cleared on the cover screen. 118 frames, 5 slow, worst 75 ms.
+1797036489.105 logcat ended
+1797036489.232 RESET (bridge exit) rc=0 82 ms; Override Request active: false

@@ -1,0 +1,19 @@
+name: Feature request
+description: An idea to make the Fold better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's the problem or wish?
+      description: What do you run into on your Fold today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Foldate to do?
+  - type: textarea
+    id: else
+    attributes:
+      label: Anything else (other apps that do it, screenshots)

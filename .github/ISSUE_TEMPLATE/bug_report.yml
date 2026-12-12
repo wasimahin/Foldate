@@ -1,0 +1,61 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for helping! The more exact the details, the faster it gets fixed.
+  - type: input
+    id: phone
+    attributes:
+      label: Phone
+      description: Settings > About phone > Model name and Model number
+      placeholder: Galaxy Z Fold 8, SM-F971B
+    validations:
+      required: true
+  - type: input
+    id: oneui
+    attributes:
+      label: One UI and Android version
+      description: Settings > About phone > Software information
+      placeholder: One UI 9.0, Android 17
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Foldate version
+      description: Shown in Foldate > About
+      placeholder: "0.4.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - No setup (standard)
+        - Shizuku boost
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      placeholder: |
+        1. Fold the phone with the cover screen awake
+        2. Open it slowly
+        3. ...
+  - type: textarea
+    id: report
+    attributes:
+      label: Report from the app (optional)
+      description: Flow > Hinge probe > Copy report, or the "Recent folds and unfolds" list
+      render: text

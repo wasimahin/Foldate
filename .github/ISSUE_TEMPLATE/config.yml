@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/wasimahin/Foldate/discussions
+    about: Ask how something works, share setups, or float an idea before filing it.
+  - name: Report a security problem
+    url: https://github.com/wasimahin/Foldate/security/advisories/new
+    about: Please report security issues privately, not as a public issue.
