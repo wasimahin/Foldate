@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0-beta.4] - 2026-12-12
+
 ### Added
 - Works with no setup: the live animation runs on any Fold 8 without Shizuku or a computer. The hinge angle is
   paced between the checkpoints Android gives every app (median error about 9° on a Fold 8).
@@ -120,7 +122,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - First test build: Fit tab (which apps fill the inner screen) and the Hinge probe.
 
-[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.4.0-beta.4...HEAD
+[0.4.0-beta.4]: https://github.com/wasimahin/Foldate/releases/tag/v0.4.0-beta.4
 [0.3.0]: https://github.com/wasimahin/Foldate/releases/tag/v0.3.0
 [0.2.0]: https://github.com/wasimahin/Foldate/releases/tag/v0.2.0
 [0.1.1]: https://github.com/wasimahin/Foldate/releases/tag/v0.1.1
