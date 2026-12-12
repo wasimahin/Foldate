@@ -11,10 +11,11 @@ Android only installs an update if it's signed with the same key as the installe
 can update; they'd have to uninstall and reinstall.** Make it once, keep it out of the repository, and back it up
 (a password manager and an offline copy).
 
-1. Create the key (it asks for a password; use a long one):
+1. Create the key. The script runs `keytool`, which asks for a password (use a long one), saves the key as
+   `~/foldate-release.jks`, and copies it base64-encoded for step 3:
 
    ```bash
-   keytool -genkeypair -v -keystore ~/foldate-release.jks -alias foldate -keyalg RSA -keysize 4096 -validity 36500
+   tools/release/make-signing-key.sh
    ```
 
 2. For local release builds, create `keystore.properties` in the project folder (it's gitignored):
