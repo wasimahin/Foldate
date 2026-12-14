@@ -255,6 +255,11 @@ class Updater(private val context: Context) {
         conn.setRequestProperty("User-Agent", "Foldate-updater")
         conn.setRequestProperty("Accept", "application/vnd.github+json")
         if (conn.responseCode !in 200..299) error("GitHub answered ${conn.responseCode}")
+        // Where the redirects ended up must be GitHub too.
+        if (!Releases.trusted(conn.url.toString())) {
+            conn.disconnect()
+            error("Refused a download that GitHub sent somewhere else")
+        }
         return conn
     }
 

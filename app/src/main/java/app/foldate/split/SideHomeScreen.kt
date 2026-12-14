@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.foldate.split
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.foldate.ui.IconCache
+import app.foldate.ui.FoldIcons
+import kotlinx.coroutines.delay
+
+private val Ink = Color.White
+private val LabelShadow = Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 8f)
+
+/**
+ * Side Home's screen: a wash of your wallpaper's colours ([Backdrop]), with a glass search bar at the top, the app
+ * grid like a home screen, and a glass dock of suggestions at the bottom, within reach of your thumb.
+ */
+@Composable
+fun SideHomeScreen(
+    apps: Launchables,
+    icons: IconCache,
+    revealed: Boolean,
+    suggestions: (installed: Set<String>) -> List<String>,
+    suggestionsReady: Boolean,
+    previous: String?,
+    other: String?,
+    canSwap: Boolean,
+    canFullScreen: Boolean,
+    onOpen: (Launchable) -> Unit,
+    onBack: () -> Unit,
+    onFullOther: () -> Unit,
+    onSwap: () -> Unit,
+) {
+    val all by produceState(apps.ready, apps) { value = apps.all() }
+    var query by remember { mutableStateOf("") }
+    // The other half's app is already open beside this one, so it isn't offered here.
+    val shown = remember(all, query) { Launchables.search(all.orEmpty().filter { it.pkg != other }, query) }
+    val byPkg = remember(all) { all.orEmpty().associateBy { it.pkg } }
+    // Not the app Back brings back: it has its own button.
+    val dock = remember(all, suggestionsReady) {
+        if (suggestionsReady) suggestions(byPkg.keys - setOfNotNull(previous)).mapNotNull { byPkg[it] } else emptyList()
+    }
+    val focus = LocalFocusManager.current
+
+    // The whole screen settles in as one piece, then the grid follows.
+    val appear by animateFloatAsState(if (revealed) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 420f), label = "appear")
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = appear }
+            .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } },
+    ) {
+        Backdrop()
+        // A soft shade top and bottom, so the search bar and dock sit on something calm.
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.22f), 0.25f to Color.Transparent, 0.75f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.3f))))
+        Column(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 20.dp),
+        ) {
+            Spacer(Modifier.height(10.dp))
+            SearchBar(query, onChange = { query = it }, onGo = { shown.firstOrNull()?.let(onOpen) })
+            Actions(previous, other, canSwap, canFullScreen, icons, onBack, onFullOther, onSwap)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                AppGrid(shown, icons, revealed, onOpen)
+                if (all != null && shown.isEmpty()) {
+                    Text(
+                        "No apps called “${query.trim()}”",
+                        color = Ink.copy(alpha = 0.85f),
+                        style = TextStyle(fontSize = 15.sp, shadow = LabelShadow),
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp),
+                    )
+                }
+            }
+            AnimatedVisibility(dock.isNotEmpty() && query.isBlank(), enter = fadeIn(), exit = fadeOut()) {
+                Dock(dock, icons, revealed, onOpen)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+/** Glass: a light frosted fill with a bright rim on top, like light catching the edge of a pane of glass. */
+private fun Modifier.glass(shape: RoundedCornerShape, fill: Float = 0.16f): Modifier = this
+    .clip(shape)
+    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = fill + 0.06f), Color.White.copy(alpha = fill - 0.04f))))
+    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.28f))), shape)
+
+@Composable
+private fun SearchBar(query: String, onChange: (String) -> Unit, onGo: () -> Unit) {
+    val shape = RoundedCornerShape(26.dp)
+    Row(
+        Modifier.fillMaxWidth().height(50.dp).glass(shape).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(FoldIcons.Search, null, tint = Ink.copy(alpha = 0.9f), modifier = Modifier.size(20.dp))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) Text("Search apps", color = Ink.copy(alpha = 0.72f), fontSize = 16.sp)
+            BasicTextField(
+                value = query,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(color = Ink, fontSize = 16.sp),
+                cursorBrush = SolidColor(Ink),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { onGo() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Icon(
+                FoldIcons.Close,
+                "Clear",
+                tint = Ink.copy(alpha = 0.85f),
+                modifier = Modifier.size(18.dp).pointerInput(Unit) { detectTapGestures { onChange("") } },
+            )
+        }
+    }
+}
+
+/** Back to the app that was here, give the other app the whole screen, or swap sides. */
+@Composable
+private fun Actions(
+    previous: String?,
+    other: String?,
+    canSwap: Boolean,
+    canFullScreen: Boolean,
+    icons: IconCache,
+    onBack: () -> Unit,
+    onFullOther: () -> Unit,
+    onSwap: () -> Unit,
+) {
+    if (previous == null && !canFullScreen && !canSwap) return
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (previous != null) Chip("Back", leadingApp = previous, icon = FoldIcons.Back, icons = icons, onClick = onBack)
+        if (canFullScreen && other != null) Chip("Full screen", leadingApp = other, icon = FoldIcons.Expand, icons = icons, onClick = onFullOther)
+        if (canSwap) Chip("Swap", leadingApp = null, icon = FoldIcons.Swap, icons = icons, onClick = onSwap)
+    }
+}
+
+@Composable
+private fun Chip(text: String, leadingApp: String?, icon: ImageVector, icons: IconCache, onClick: () -> Unit) {
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.6f, stiffness = 700f), label = "chip")
+    Row(
+        Modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .height(36.dp)
+            .glass(RoundedCornerShape(18.dp), fill = 0.14f)
+            .pointerInput(onClick) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        tryAwaitRelease()
+                        pressed = false
+                    },
+                    onTap = { onClick() },
+                )
+            }
+            .padding(start = 10.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, null, tint = Ink, modifier = Modifier.size(16.dp))
+        if (leadingApp != null) AppIcon(leadingApp, icons, 20.dp)
+        Text(text, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun AppGrid(apps: List<Launchable>, icons: IconCache, revealed: Boolean, onOpen: (Launchable) -> Unit) {
+    val state = rememberLazyGridState()
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(86.dp),
+        state = state,
+        contentPadding = PaddingValues(top = 18.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize().fadeEdges(),
+    ) {
+        itemsIndexed(apps, key = { _, a -> a.pkg }) { i, app ->
+            Rise(i, revealed) {
+                AppTile(app, icons, 58.dp, showLabel = true) { onOpen(app) }
+            }
+        }
+    }
+}
+
+/** Icons scrolling past the top and bottom of the grid fade out rather than being cut off. */
+private fun Modifier.fadeEdges(): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val edge = 22.dp.toPx() / size.height
+        drawRect(
+            Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black, 1f - edge * 1.6f to Color.Black, 1f to Color.Transparent),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+
+/** Each icon rises a few dp into place, one row after another, the first time the screen appears. */
+@Composable
+private fun Rise(index: Int, revealed: Boolean, content: @Composable () -> Unit) {
+    val progress = remember { Animatable(if (index > MAX_STAGGER) 1f else 0f) }
+    LaunchedEffect(revealed) {
+        if (!revealed || progress.value == 1f) return@LaunchedEffect
+        delay(index.coerceAtMost(MAX_STAGGER) * STAGGER_MS)
+        progress.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
+    }
+    val lift = with(LocalDensity.current) { 14.dp.toPx() }
+    Box(Modifier.graphicsLayer { alpha = progress.value; translationY = (1f - progress.value) * lift }) { content() }
+}
+
+@Composable
+private fun Dock(apps: List<Launchable>, icons: IconCache, revealed: Boolean, onOpen: (Launchable) -> Unit) {
+    val slide = remember { Animatable(0f) }
+    LaunchedEffect(revealed) { if (revealed) slide.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 380f)) }
+    val lift = with(LocalDensity.current) { 40.dp.toPx() }
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier
+                .graphicsLayer { translationY = (1f - slide.value) * lift; alpha = slide.value }
+                .widthIn(max = maxWidth)
+                .glass(RoundedCornerShape(30.dp), fill = 0.18f)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            apps.forEach { app -> AppTile(app, icons, 56.dp, showLabel = false) { onOpen(app) } }
+        }
+    }
+}
+
+@Composable
+private fun AppTile(app: Launchable, icons: IconCache, size: Dp, showLabel: Boolean, onClick: () -> Unit) {
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = 0.55f, stiffness = 800f), label = "press")
+    Column(
+        Modifier
+            .width(if (showLabel) 86.dp else size)
+            .pointerInput(app.pkg) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        tryAwaitRelease()
+                        pressed = false
+                    },
+                    onTap = { onClick() },
+                )
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) { AppIcon(app.pkg, icons, size) }
+        if (showLabel) {
+            Text(
+                app.label,
+                color = Ink,
+                style = TextStyle(fontSize = 12.5.sp, shadow = LabelShadow, textAlign = TextAlign.Center),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp).fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppIcon(pkg: String, icons: IconCache, size: Dp) {
+    val px = with(LocalDensity.current) { size.roundToPx() }
+    val bitmap by produceState<ImageBitmap?>(null, pkg, px) { value = icons.load(pkg, px) }
+    Box(Modifier.size(size)) {
+        bitmap?.let { Image(it, null, Modifier.fillMaxSize()) }
+    }
+}
+
+private const val MAX_STAGGER = 24
+private const val STAGGER_MS = 14L

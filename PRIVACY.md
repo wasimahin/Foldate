@@ -20,11 +20,13 @@ came from Foldate). Turn it off in **About > Check automatically**.
 | Install apps | Installs an update you've chosen; Android asks you to confirm each one |
 | Notifications (optional) | Shows that the fold animation is on, with a Turn off button, and tells you when an update is out. Foldate asks once |
 | Run in the background (optional) | Stops battery saving from closing Foldate and its animation. Only if you tap **Keep it running** |
-| Wake lock | Keeps a Lab recording going while the phone is folded (only when you start one) |
-| App list (launchable apps only) | The Fit tab shows which of your apps fill the inner screen, and the Split tab lets you pick apps to pair |
-| Shizuku (optional) | Reads the fold lines of the system log and switches screens early. Only if you install Shizuku and allow Foldate |
+| App list (launchable apps only) | Side Home shows your apps, and the Split tab lets you pick apps to pair |
+| Accessibility service, "Foldate split screen" (optional) | For Side Home's Quick Settings tile: reads where windows are, which app each belongs to (its package name) and the split divider's controls, and plays the drag or tap that places Side Home or works the divider, only when you tap the tile. It doesn't read what apps show and never types. While the tile isn't in Quick Settings, it receives nothing. Only if you turn it on in Accessibility settings |
+| Shizuku (optional) | Reads the fold lines of the system log and switches screens early. Nothing else. Only if you install Shizuku and allow Foldate |
 
 ## Data on your phone
 
-Settings, your app pairs, the Hinge probe's timeline and Lab recordings are stored in Foldate's own storage. They leave the phone
-only if you copy or share them yourself. Uninstalling Foldate deletes them.
+Settings, your app pairs and the apps you've opened from Side Home (for its dock) are stored in Foldate's own
+storage. Foldate never sends them anywhere. Android's own backup (to your Google account, or to a new phone when you
+move over) includes Foldate's settings and pairs, as it does for other apps' settings, if you have backup turned on.
+Uninstalling Foldate deletes them from the phone.

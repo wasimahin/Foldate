@@ -115,10 +115,9 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.foldate.device.DeviceProfile
-import app.foldate.flow.FlowScreen
-import app.foldate.flow.HingeProbe
+import app.foldate.BuildConfig
 import app.foldate.power.Boost
+import app.foldate.power.ShizukuSetup
 import app.foldate.power.BoostState
 import app.foldate.ui.ChoiceBlock
 import app.foldate.ui.FoldIcons
@@ -139,18 +138,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.flow.first
 
-/** The Flow tab: the fold and unfold animation, and the hinge probe that measures folding. */
+/** The Flow tab: the animation that covers every fold and unfold. */
 @Composable
-fun FlowTab(profile: DeviceProfile, probe: HingeProbe, hub: MotionHub, wide: Boolean) {
-    var page by rememberSaveable { mutableIntStateOf(0) }
-    val header: @Composable () -> Unit = {
-        PageHeader("Flow", "The animation that covers every fold and unfold")
-        Segmented(listOf(0, 1), page, { if (it == 0) "Animation" else "Hinge probe" }) { page = it }
-    }
-    when (page) {
-        0 -> MotionScreen(hub, wide, header)
-        else -> FlowScreen(profile, probe, header)
-    }
+fun FlowTab(hub: MotionHub, wide: Boolean) {
+    MotionScreen(hub, wide) { PageHeader("Flow", "The animation that covers every fold and unfold") }
 }
 
 /** The animation's page. On the inner screen the preview stays on the left while the settings scroll on the right. */
@@ -166,7 +157,7 @@ fun MotionScreen(hub: MotionHub, wide: Boolean, header: @Composable () -> Unit) 
                     LiveCard(hub, settings)
                     PreviewCard(settings)
                     SpeedSection(hub, settings)
-                    ActivitySection(hub)
+                    if (BuildConfig.DEBUG) ActivitySection(hub)
                 }
                 PageColumn(Modifier.weight(0.53f), padding = PaddingValues(start = 10.dp, end = 24.dp, top = 20.dp, bottom = 32.dp)) {
                     StyleSections(settings, update)
@@ -179,7 +170,7 @@ fun MotionScreen(hub: MotionHub, wide: Boolean, header: @Composable () -> Unit) 
                 PreviewCard(settings)
                 StyleSections(settings, update)
                 SpeedSection(hub, settings)
-                ActivitySection(hub)
+                if (BuildConfig.DEBUG) ActivitySection(hub)
             }
         }
     }
@@ -1176,6 +1167,32 @@ private fun LiveCard(hub: MotionHub, settings: MotionSettings) {
     }
 }
 
+/**
+ * The unfolding look, for Foldate's first-run guide: the animation playing on its own, every built-in one to pick
+ * from, what it's made of, and whether folding gets one too. The Flow tab has the rest.
+ */
+@Composable
+internal fun GuideLookPicker(hub: MotionHub) {
+    val settings by hub.settings.settings.collectAsStateWithLifecycle()
+    val look = settings.unfold
+    val setLook: (VeilLook) -> Unit = { l -> hub.settings.update { it.copy(unfold = l) } }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoopPreview(look) }
+    Section(title = "Animation") {
+        Spacer(Modifier.height(12.dp))
+        StyleGrid(look, settings.customs, setLook, onNew = null)
+        Spacer(Modifier.height(12.dp))
+    }
+    MaterialSection(look, setLook)
+    Section {
+        SwitchRow(
+            "Animate folding too",
+            settings.foldOn,
+            subtitle = "Covers the inner screen as you close the phone",
+            icon = FoldIcons.Flow,
+        ) { on -> hub.settings.update { it.copy(foldOn = on) } }
+    }
+}
+
 /** One plain line on what live mode is doing. */
 private fun liveLine(on: Boolean, status: LiveStatus): String = when {
     !on -> "Off"
@@ -1225,13 +1242,16 @@ private fun BoostRows(boost: Boost, state: BoostState, noSetupWakes: Boolean) {
         StatusPill(if (ready) "On" else "Off", if (ready) c.tertiary else c.onSurfaceVariant)
     }
     Column(Modifier.padding(start = 64.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        when (state) {
-            BoostState.READY -> Hint(
+        if (ready) {
+            Hint(
                 "The animation follows your hand all the way and pauses when you pause. After you restart your " +
                     "phone, open Shizuku and tap Start again; until then Foldate uses no-setup mode.",
             )
-            BoostState.NOT_INSTALLED -> {
-                Hint(
+        } else {
+            ShizukuSetup(
+                boost,
+                state,
+                why =
                     if (noSetupWakes) {
                         "Foldate already turns the inner screen on as you start opening. Between the few checkpoints " +
                             "Android gives apps it estimates the hinge angle, so if you pause partway the animation " +
@@ -1243,58 +1263,12 @@ private fun BoostRows(boost: Boost, state: BoostState, noSetupWakes: Boolean) {
                             "exact angle and turn the inner screen on as you start opening. Setup takes about two " +
                             "minutes, once."
                     },
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { boost.installShizuku() }) { Text("Install Shizuku") }
-                    TextButton(onClick = { boost.openGuide() }) { Text("How it works") }
-                }
-            }
-            BoostState.NOT_RUNNING -> {
-                Steps(
-                    "Turn on Developer options: Settings > About phone > Software information, tap Build number 7 times.",
-                    "Open Shizuku and choose Start via Wireless debugging. The first time, tap Pairing and follow its " +
-                        "steps (Wi-Fi needed).",
-                    "Tap Start, then come back here.",
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { boost.openShizuku() }) { Text("Open Shizuku") }
-                    TextButton(onClick = { boost.openDeveloperOptions() }) { Text("Developer options") }
-                }
-            }
-            BoostState.TOO_OLD -> {
-                Hint("This Shizuku is too old. Update it, then start it again.")
-                Button(onClick = { boost.installShizuku() }) { Text("Update Shizuku") }
-            }
-            BoostState.NEEDS_PERMISSION -> {
-                Hint("Shizuku is running. Allow Foldate to use it.")
-                Button(onClick = { boost.askPermission() }) { Text("Allow Foldate") }
-            }
+            )
         }
     }
 }
 
-/** Numbered steps, each number in a small circle. */
-@Composable
-private fun Steps(vararg steps: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        steps.forEachIndexed { i, step ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                }
-                Hint(step, Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-/** The last few folds and unfolds, and what the service is doing, for when something seems off. */
+/** Debug builds: the last few folds and unfolds, and what the service is doing, for when something seems off. */
 @Composable
 private fun ActivitySection(hub: MotionHub) {
     val status by hub.status.collectAsStateWithLifecycle()
@@ -1350,11 +1324,11 @@ private const val MAX_CUSTOMS = 12
 private const val MAX_NAME = 24
 
 /** Whether the phone leaves Foldate alone in the background (One UI's "Unrestricted" battery setting). */
-private fun runsUnrestricted(context: Context): Boolean =
+internal fun runsUnrestricted(context: Context): Boolean =
     context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
 
 @SuppressLint("BatteryLife") // The animation must keep running in the background; asked for once, on the user's tap.
-private fun askUnrestricted(context: Context) {
+internal fun askUnrestricted(context: Context) {
     val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
     val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
     for (intent in listOf(ask, fallback)) {
@@ -1366,5 +1340,5 @@ private fun askUnrestricted(context: Context) {
     }
 }
 
-private fun notificationsAllowed(context: Context): Boolean =
+internal fun notificationsAllowed(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

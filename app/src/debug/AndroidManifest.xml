@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: testing pages, and a probe for split-screen experiments driven over adb.
+     The probes are exported so adb can start them, but need DUMP, which adb's shell has and no ordinary app can get:
+     another app on the phone can't use them to drive Foldate's accessibility service. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Lab: keep recording sensors while the phone is folded. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application>
+        <!-- Adds the testing pages (Lab, hinge probe) to Foldate. -->
+        <provider
+            android:name=".debug.DevToolsInstaller"
+            android:authorities="${applicationId}.devtools"
+            android:exported="false" />
+        <service
+            android:name=".lab.LabService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Records hinge and motion sensors for a user-started experiment" />
+        </service>
+        <activity
+            android:name=".debug.SplitProbeActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:taskAffinity="${applicationId}.probe"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.Foldate" />
+        <activity
+            android:name=".debug.HopProbeActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:taskAffinity="${applicationId}.hop"
+            android:resizeableActivity="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Foldate.SideHome" />
+        <!-- Side Home itself, startable over adb with any flags. -->
+        <activity-alias
+            android:name=".debug.SideHomeAlias"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:targetActivity=".split.SideHomeActivity" />
+    </application>
+</manifest>

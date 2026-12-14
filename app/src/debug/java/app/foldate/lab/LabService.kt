@@ -11,9 +11,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
-import app.foldate.FoldateApp
 import app.foldate.MainActivity
 import app.foldate.R
+import app.foldate.debug.DevToolsInstaller
 
 /** Keeps the lab recording going while the phone is folded and Foldate is in the background. */
 class LabService : Service() {
@@ -27,7 +27,7 @@ class LabService : Service() {
         wake = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "foldate:lab")
             .apply { acquire(16 * 60_000L) }
-        (application as FoldateApp).container.lab.start()
+        DevToolsInstaller.lab(this).start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -36,7 +36,7 @@ class LabService : Service() {
     }
 
     override fun onDestroy() {
-        (application as FoldateApp).container.lab.stop()
+        DevToolsInstaller.lab(this).stop()
         runCatching { wake?.release() }
         super.onDestroy()
     }

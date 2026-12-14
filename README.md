@@ -7,11 +7,15 @@
 [![Licence: GPL v3](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 
 Foldate is a free, open-source Android app for the Fold 8. It covers the jump between the cover screen and the inner
-screen with an animation that follows the hinge, and tells you which apps will fill the inner screen and which will
-be boxed in. No ads, no tracking, no account.
+screen with an animation that follows the hinge, and puts a home screen beside any app with one tap in Quick
+Settings, for split screen without the fuss. No ads, no tracking, no account.
 
 > Foldate is an independent project. It isn't made, endorsed or supported by Samsung. Galaxy and Galaxy Z Fold are
 > trademarks of Samsung Electronics.
+
+**Contents:** [What it does](#what-it-does) · [Install](#install) · [First run](#first-run) ·
+[Updates](#updates) · [Shizuku boost](#the-shizuku-boost-optional) · [Privacy and safety](#privacy-and-safety) ·
+[FAQ](#faq) · [Build from source](#build-from-source)
 
 ## What it does
 
@@ -21,30 +25,87 @@ be boxed in. No ads, no tracking, no account.
 - Eight animations (Doors, Stretch, Curtain, Iris, Blinds, Seam light, Focus and Fade), or **make your own** from
   a shape, direction, edges and pace.
 - **Liquid glass** works with any of them: clear glass over your app that bends the light at its thick edges, like
-  water in a glass. A **Frost** slider runs from clear to frosted; pick a tint and a colourless or coloured edge. On
-  One UI it uses Samsung's own blur. Unfolding defaults to colourless glass Doors.
+  water in a glass. A **Frost** slider runs from clear to frosted; pick a tint and a colourless or coloured edge.
 - Choose the colour, edge colour, feel, and when it's fully revealed. A live preview replays real folds.
 - The screen keeps its rotation during the animation and for a moment after.
-- A **Quick Settings tile** turns the animation on and off.
-- **Hinge probe** shows what the phone's hinge sensors tell apps, with a millisecond timeline of each fold.
+- A **Fold animation** tile in Quick Settings turns it on and off.
 
-**Fit: which apps fill the inner screen**
-- Lists your apps and predicts whether each one fills the inner screen or gets boxed in, from its target Android
-  version, orientation lock, resizing settings and category.
-- Explains each prediction in plain English and links straight to the app's settings page.
+**Split: Side Home and app pairs**
+- **Side Home** is a home screen for half the screen. With any app open, swipe down Quick Settings and tap
+  **Side Home**: your app moves over and Side Home opens beside it. Pick an app there and the two sit side by side.
+- In a split, the tile replaces the app you're not using. On the home screen it opens **Duo Home**, Side Home in
+  both halves, to build a split from nothing.
+- From Side Home, go **Back**, make the other app **Full screen**, or **Swap** sides.
+- The Quick Settings tile is the one way to open Side Home: nothing else on screen, no handles, no gestures to
+  learn or trigger by accident.
+- **App pairs:** save the apps you use together, then open both in split screen with one tap: from the Split tab,
+  from Foldate's icon (touch and hold it) or from the pair's own icon on your home screen.
+- Tips for One UI's own split screen, including the gestures that are off on new phones and **Multi window for all
+  apps** for apps that refuse split screen.
 
-**Split: two apps side by side**
-- Save the apps you use together as a pair, then open both in split screen with one tap: from the Split tab, from
-  Foldate's icon (touch and hold it) or from the pair's own icon on your home screen.
-- Swap sides or remove a pair any time. For apps that refuse split screen, the tab points you to One UI's
-  **Multi window for all apps**.
+**A guide for the first run.** Foldate opens with a short guide that explains each feature and walks you through
+every setting it needs, one tap at a time, with a tick as each is done. Skip any step; open the guide again from
+**About**.
 
-**Lab: help improve Foldate**
-- Records what a normal app can see of the hinge, so testers can share data from their phone.
+## Install
 
-## Two modes: no setup, or the Shizuku boost
+Foldate isn't on the Play Store yet. You install it from this page, once; after that it updates itself.
 
-Foldate works as soon as you install it. If you want it faster and more precise, you can add
+1. **Download.** On your phone, open the [latest release](https://github.com/wasimahin/Foldate/releases) and tap
+   `Foldate-<version>.apk` under **Assets**.
+2. **Allow the install.** Open the file from your notifications or **My Files > Downloads**. Android asks whether
+   your browser (or My Files) may install apps: allow it, go back, and tap **Install**.
+3. **If Samsung blocks it.** **Auto Blocker** (Settings > Security and privacy > Auto Blocker) stops installs from
+   outside the Galaxy Store and Play Store while it's on. Turn it off, install Foldate, and turn it back on.
+4. **If Play Protect warns you.** It may say it doesn't recognise the app, because it's new and not from the Play
+   Store. Choose to install anyway (it may be under **More details**). To check the file first, compare its
+   SHA-256 with `SHA256SUMS.txt` in the release.
+5. **Open Foldate.** The guide takes it from there.
+
+## First run
+
+The guide covers these steps. Each one opens the right Android screen; come back to Foldate when you're done and
+the step shows **Done**.
+
+**1. The fold animation**
+
+| Step | Where it takes you | Why |
+|---|---|---|
+| Let Foldate draw over other apps | Display over other apps: find Foldate, turn it on | The animation sits on top of whatever app is open |
+| Turn the animation on | (in Foldate) | Off any time in Flow, or with its Quick Settings tile |
+| Keep it running | Android's "Let app always run in background?" prompt | Battery saving can close Foldate, and the animation with it |
+| Show its notification (optional) | Android's notification prompt | Shows the animation is on, with Turn off, and tells you about updates |
+
+Then try it: with the phone unlocked, close it and open it again.
+
+**2. Make it yours.** Pick an animation and see it play. Liquid glass is on by default; turn it off for a solid
+colour. The **Flow** tab has the rest: a different look for folding, colours, timing, and animations of your own.
+
+**3. Side Home**
+
+| Step | Where it takes you | Why |
+|---|---|---|
+| Turn on **Foldate split screen** | Accessibility settings (on Galaxy phones, under **Installed apps**) | Side Home needs to see which app is open and where, and to place itself beside it |
+| Add the **Side Home** tile | Android's "Add tile" prompt | The tile is how you open Side Home |
+
+If **Foldate split screen** is greyed out or Android says **Restricted setting**: Android does that for apps
+installed from outside the Play Store. Open Settings > Apps > Foldate, tap **⋮** at the top right, tap **Allow
+restricted settings**, and try again. You can also move the tile to the front of Quick Settings, so it's always
+in reach.
+
+**4. The Shizuku boost (optional).** See [below](#the-shizuku-boost-optional).
+
+## Updates
+
+Foldate updates itself from this project's [releases](https://github.com/wasimahin/Foldate/releases). It looks for
+a new version when you open it and, while the animation is on, once a day in the background, with a notification
+when one is out. Tap **Update**: Foldate downloads it, checks it against GitHub's checksum and hands it to
+Android's installer, which asks you to confirm. Android only installs an update signed with the same key as the
+copy you have, so updates can only come from this project. Turn checking off, or opt out of betas, in **About**.
+
+## The Shizuku boost (optional)
+
+Foldate works as soon as you install it. If you want the animation to follow the hinge more precisely, you can add
 [Shizuku](https://shizuku.rikka.app/), a free helper app, in about two minutes.
 
 | | No setup | Shizuku boost |
@@ -52,6 +113,7 @@ Foldate works as soon as you install it. If you want it faster and more precise,
 | Inner screen turns on | As you start opening (Early wake) | As you start opening (Early wake) |
 | Hinge angle | Estimated between a few checkpoints (median error about 9°) | The phone's own hinge reading, about 7 times a second |
 | Pausing partway | The animation may run ahead | The animation pauses with you |
+| Side Home and pairs | Yes | Yes, the same |
 | After a restart | Nothing to do | Open Shizuku and tap Start again |
 
 Why the difference: Android only gives normal apps a coarse hinge sensor (0°, 90° or 180°), so without Shizuku
@@ -60,30 +122,7 @@ screen-state command, which Android lets any app run. Shizuku runs a small helpe
 debugging connection, which can also read the phone's precise hinge log. The measurements behind this are in
 [docs/research/hinge-and-motion.md](docs/research/hinge-and-motion.md).
 
-## Install
-
-1. Download the latest `Foldate-<version>.apk` from [Releases](https://github.com/wasimahin/Foldate/releases)
-   on your phone.
-2. Open it from your notifications or **My Files > Downloads** and allow installing unknown apps when asked.
-3. Samsung's **Auto Blocker** (Settings > Security and privacy) blocks installs from outside the Galaxy Store and
-   Play Store while it's on. Turn it off to install, then turn it back on.
-4. Play Protect may say it doesn't recognise the app. Choose to install anyway. Each release lists the APK's
-   SHA-256 checksum if you want to check the file.
-
-Then open Foldate, go to **Flow**, allow **Display over other apps**, and turn on **Fold animation**. Close the
-phone and open it again (unlocked) to see it.
-
-### Updates
-
-Foldate updates itself from this project's [releases](https://github.com/wasimahin/Foldate/releases). It looks for
-a new version when you open it and, while the animation is on, once a day in the background, with a notification
-when one is out. Tap **Update**: Foldate downloads it, checks it against GitHub's checksum and hands it to
-Android's installer, which asks you to confirm. Android only installs an update signed with the same key as the
-copy you have, so updates can only come from this project. Turn checking off, or opt out of betas, in **About**.
-
-### Add the Shizuku boost (optional)
-
-Foldate walks you through this in **Flow > Speed**:
+To set it up (Foldate walks you through this in the guide and in **Flow > Speed**):
 
 1. Install [Shizuku](https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api) from the Play Store.
 2. Turn on **Developer options**: Settings > About phone > Software information, tap **Build number** 7 times.
@@ -95,18 +134,23 @@ After you restart the phone, open Shizuku and tap **Start** again. Until you do,
 
 ## Privacy and safety
 
-- Foldate collects nothing and has no analytics. Its only internet use is checking GitHub for updates. See
-  [PRIVACY.md](PRIVACY.md).
+- Foldate collects nothing and has no analytics or account. Its only internet use is checking GitHub for updates.
+  See [PRIVACY.md](PRIVACY.md).
+- **Side Home's accessibility service** reads where windows are and which app each belongs to, never what's in
+  them. It doesn't type, log or send anything. It listens only while the Side Home tile is in Quick Settings, and
+  acts only when you tap the tile.
 - For Early wake, Foldate runs the phone's screen-state command (`cmd device_state print-state`, `state <id>` and
   `state reset`). It only ever resets a request it made itself, remembers its request so it can clean up after a
   crash, and the phone cancels the request when you close it.
-- With Shizuku, Foldate's helper only reads the hinge log and runs the same short allowlist of screen-state
-  commands (plus `print-states`). It resets the screen state if Foldate stops or crashes.
+- With Shizuku, Foldate's helper does only two things: reads the hinge lines of the system log, and runs that same
+  short allowlist of screen-state commands (plus `print-states`). It resets the screen state if Foldate stops or
+  crashes. Anything more is a security bug: see [SECURITY.md](SECURITY.md).
+- Releases are built and signed by GitHub Actions from the tagged source, and each one lists its APK's SHA-256.
 - If a screen ever seems stuck on the wrong panel, fold and unfold the phone, or restart it.
 
 ## FAQ
 
-**Does it work on other foldables?** It's built and tested on the Fold 8. The Fit tab and the animation may work on
+**Does it work on other foldables?** It's built and tested on the Fold 8. The animation and Side Home may work on
 other recent Samsung foldables, but hinge timings differ. Reports are welcome.
 
 **Does it drain the battery?** No-setup mode listens to events Android already sends, and the animation only draws
@@ -114,30 +158,43 @@ while the hinge moves. The Shizuku helper reads a filtered log, which costs very
 
 **Why does Foldate need "Display over other apps"?** The animation is drawn over whatever app you're opening.
 
-**What do the other permissions do?** Notifications (optional) show that the animation is on, with a Turn off
-button, and tell you when an update is out. "Run in the background" (optional, from **Keep it running**) stops battery saving from closing Foldate,
-which would stop the animation. Internet is only for update checks.
+**Why does Side Home need an accessibility service?** Android doesn't tell apps which app is open or where the
+halves of a split are, and doesn't let them put a screen beside another app. Foldate's accessibility service,
+**Foldate split screen**, reads only where windows are, which app each belongs to and the split divider's controls
+(for Full screen and Swap), and places Side Home the way you would by dragging an app from the taskbar. While the
+Side Home tile isn't in Quick Settings, it receives nothing at all. Android shows its standard "full control"
+warning for every accessibility service.
 
-**A pair opens one app full screen.** Some apps don't support split screen. Turn on **Settings > Advanced features
-> Labs > Multi window for all apps**, then try again. On the cover screen a pair opens only its first app.
+**What do the other permissions do?** Notifications (optional) show that the animation is on, with a Turn off
+button, and tell you when an update is out. "Run in the background" (optional, from **Keep it running**) stops
+battery saving from closing Foldate, which would stop the animation. Internet is only for update checks.
+
+**Side Home doesn't open.** Open the **Split** tab: it shows what's left to set up. Foldate split screen must be
+on in Accessibility settings, and the Side Home tile added. Use the tile on the inner screen, with the phone unlocked. If Foldate says it
+couldn't open Side Home, tap the tile again. Some apps don't support split screen: turn on **Settings > Advanced
+features > Labs > Multi window for all apps**.
+
+**A pair opens one app full screen.** That app doesn't support split screen. Turn on **Multi window for all apps**
+(above), then try again. On the cover screen a pair opens only its first app.
 
 **I don't see the animation.** Check that **Flow > Fold animation** is on and says "On". Android doesn't let
 apps draw over the lock screen, so there's no animation when you open a locked phone onto the lock screen. Check
 that **Wake the inner screen early** is on: without it, One UI turns the inner screen on only about halfway open,
-so a quick unfold shows a short animation. **Recent folds and unfolds** in the same card shows what Foldate saw.
+so a quick unfold shows a short animation.
 
 **The glass isn't blurred.** One UI on the Fold 8 doesn't offer apps Android's blur between apps (it keeps its own
 blur for the system), so there the glass is tinted instead, with its lit edges. On phones that do offer it,
 Android turns it off in power saving mode and when the accessibility setting to reduce transparency and blur is on.
 The preview in Flow shows the glass the way your phone will draw it.
 
+**How do I see the guide again?** **About > Setup guide**.
+
 **Why isn't it on the Play Store?** Not yet. Releases come out on GitHub first while Foldate is in beta.
 
 ## Report a problem or contribute
 
 - [Open an issue](https://github.com/wasimahin/Foldate/issues/new/choose) with your model, One UI version and
-  Foldate version. For animation problems, paste **Flow > Hinge probe > Copy report** or the "Recent folds and
-  unfolds" list.
+  Foldate version, and what you did just before the problem.
 - Questions and ideas: [Discussions](https://github.com/wasimahin/Foldate/discussions).
 - Code: see [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: see [SECURITY.md](SECURITY.md).
 

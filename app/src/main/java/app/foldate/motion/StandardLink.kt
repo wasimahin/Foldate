@@ -6,7 +6,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
 import android.util.Log
-import app.foldate.lab.DeviceStates
 import java.util.Locale
 import java.util.concurrent.Executor
 

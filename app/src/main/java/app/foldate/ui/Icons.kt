@@ -26,17 +26,6 @@ object FoldIcons {
         }
     }
 
-    /** Fit: an app filling a frame, corner to corner. */
-    val Fit: ImageVector by lazy {
-        line("Fit") {
-            moveTo(4f, 9f); lineTo(4f, 5.5f); curveTo(4f, 4.7f, 4.7f, 4f, 5.5f, 4f); lineTo(9f, 4f)
-            moveTo(15f, 4f); lineTo(18.5f, 4f); curveTo(19.3f, 4f, 20f, 4.7f, 20f, 5.5f); lineTo(20f, 9f)
-            moveTo(20f, 15f); lineTo(20f, 18.5f); curveTo(20f, 19.3f, 19.3f, 20f, 18.5f, 20f); lineTo(15f, 20f)
-            moveTo(9f, 20f); lineTo(5.5f, 20f); curveTo(4.7f, 20f, 4f, 19.3f, 4f, 18.5f); lineTo(4f, 15f)
-            roundRect(8.5f, 8.5f, 15.5f, 15.5f, 1.5f)
-        }
-    }
-
     /** Split: two apps side by side. */
     val Split: ImageVector by lazy {
         line("Split") {
@@ -219,6 +208,47 @@ object FoldIcons {
             moveTo(4f, 9f); curveTo(3.2f, 10.2f, 3.2f, 13.8f, 4f, 15f)
             moveTo(20f, 9f); curveTo(20.8f, 10.2f, 20.8f, 13.8f, 20f, 15f)
         }
+    }
+
+    val Search: ImageVector by lazy {
+        line("Search") {
+            circle(10.5f, 10.5f, 6f)
+            moveTo(15f, 15f); lineTo(20f, 20f)
+        }
+    }
+
+    /** Swap: two arrows passing each other. */
+    val Swap: ImageVector by lazy {
+        line("Swap") {
+            moveTo(4f, 8.5f); lineTo(19f, 8.5f); moveTo(15.5f, 5f); lineTo(19f, 8.5f); lineTo(15.5f, 12f)
+            moveTo(20f, 15.5f); lineTo(5f, 15.5f); moveTo(8.5f, 12f); lineTo(5f, 15.5f); lineTo(8.5f, 19f)
+        }
+    }
+
+    /** Full screen: corners pushed outwards. */
+    val Expand: ImageVector by lazy {
+        line("Expand") {
+            moveTo(4f, 9f); lineTo(4f, 4f); lineTo(9f, 4f)
+            moveTo(15f, 4f); lineTo(20f, 4f); lineTo(20f, 9f)
+            moveTo(20f, 15f); lineTo(20f, 20f); lineTo(15f, 20f)
+            moveTo(9f, 20f); lineTo(4f, 20f); lineTo(4f, 15f)
+        }
+    }
+
+    /** Side Home: a split with a home grid in one half. */
+    val SideHome: ImageVector by lazy {
+        line("SideHome") {
+            roundRect(3f, 5f, 10.5f, 19f, 2f)
+            roundRect(13.5f, 5f, 21f, 19f, 2f)
+            circle(15.9f, 9.4f, 0.9f); circle(18.6f, 9.4f, 0.9f)
+            circle(15.9f, 12.6f, 0.9f); circle(18.6f, 12.6f, 0.9f)
+            moveTo(15.2f, 16.3f); lineTo(19.3f, 16.3f)
+        }
+    }
+
+    /** Close: an X. */
+    val Close: ImageVector by lazy {
+        line("Close") { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
     }
 
     private fun line(name: String, width: Float = 1.8f, block: PathBuilder.() -> Unit): ImageVector =

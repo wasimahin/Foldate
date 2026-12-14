@@ -339,3 +339,24 @@ fun StatusPill(text: String, color: Color, modifier: Modifier = Modifier) {
 fun Gap(height: Dp) = Spacer(Modifier.height(height))
 
 private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
+
+/** Numbered steps, each number in a small circle. */
+@Composable
+fun Steps(vararg steps: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        steps.forEachIndexed { i, step ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Hint(step, Modifier.weight(1f))
+            }
+        }
+    }
+}

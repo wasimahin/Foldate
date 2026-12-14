@@ -16,7 +16,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import app.foldate.fit.FitVerdict
 
 /*
  * Foldate's look: quiet, cool neutrals with one indigo accent and a glass cyan beside it. Pages are a soft grey
@@ -145,16 +144,3 @@ fun brandBrush(dark: Boolean): Brush = Brush.linearGradient(
 /** Small caps-style section label. */
 val SectionLabel: TextStyle
     @Composable get() = MaterialTheme.typography.labelMedium
-
-/** Teal = fits, claret = boxed in. Same pair as the research charts. Always paired with a text label. */
-@Composable
-fun verdictColor(v: FitVerdict): Color {
-    val dark = isSystemInDarkTheme()
-    return when (v) {
-        FitVerdict.FILLS -> if (dark) Color(0xFF14A5B8) else Color(0xFF007A90)
-        FitVerdict.LIKELY_BOXED -> if (dark) Color(0xFFE0607F) else Color(0xFF990F3D)
-        FitVerdict.MAY_BE_BOXED -> if (dark) Color(0xFFE2B45A) else Color(0xFF8A5A00)
-        FitVerdict.PROBABLY_FILLS -> MaterialTheme.colorScheme.outline
-        FitVerdict.GAME -> MaterialTheme.colorScheme.tertiary
-    }
-}

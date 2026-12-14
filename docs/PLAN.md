@@ -17,10 +17,10 @@ It has four parts, built in this order:
 
 | Part | Problem it solves | Feasibility | Ship tier |
 |---|---|---|---|
-| **Fit** | Apps that are boxed in (letterboxed) or look wrong on the inner screen | High | Standard, plus Power mode |
+| **Fit** | Apps that are boxed in (letterboxed) or look wrong on the inner screen | High. A predictions-only tab was built, then removed from the app in December 2026: testers didn't use it. It returns only if it can fix apps, not just guess | Standard, plus Power mode |
 | **Split** | Multitasking that works with every app | Medium; mostly guidance and shortcuts | Standard |
 | **Flow** | Lag and abruptness when folding or unfolding | Medium. Power mode's Early wake cuts the lag (inner screen lights at about 30° instead of 122°); the motion layer hides what's left | Standard, plus Power mode |
-| **Lab: Side Home** | Swipe up under one half of a split to send just that half home | Low; prototype first | Power mode or demo only |
+| **Split: Side Home** | A home screen for one half of a split: pick an app there and it opens in that half | Built (December 2026). In 0.5.0-beta.1 the Quick Settings tile became the one way in, after the owner found the swipe handles too complex to start; tile emulator-tested over one app, in a split and on the home screen | With Foldate's accessibility service (one setup step): the Side Home tile beside any app, or Duo Home from the home screen. Pairs with no setup |
 
 Guiding rule: **never promise what an app can't do.** Hardware limits and Samsung's own gesture handling stay out of reach. Display power is reachable only in Power mode, and only briefly (Early wake). Where a fix really belongs to Samsung, Foldate gathers the evidence (measurements, demos) and helps pitch it.
 
@@ -273,13 +273,17 @@ Other changes in 0.3.0:
 
 **Done when** the meter produces stable medians (spread under 15% across 20 unfolds) on both models, Early wake shows a measured cut in time-to-content with no stuck screens across 200 folds, and Performance mode reports its effect honestly.
 
-### 6.4 Lab: Side Home (one-side swipe home)
+### 6.4 Side Home (one-side swipe home)
+
+**Status, December 13, 2026 (0.5.0-beta.1): tile only.** Testing on the Fold 8 showed the swipe handles worked but were too complex to start, so the owner made the Side Home Quick Settings tile the one way in. The handles (accessibility and Shizuku), the Shizuku split commands, Duo Home's shortcuts and Side Home in pairs are removed; Duo Home stays, from the tile on the home screen. The tile waits for its invisible drag source to show in the window list before pressing, which fixed the first tap after install. The paragraph below describes the swipe version that came before.
+
+**Earlier status:** built and moved from Lab into the Split tab, after the research in [research/split-and-side-home.md](research/split-and-side-home.md). With no setup: Duo Home (Side Home in each half) and pairs with Side Home on either side, from the Split tab, Foldate's icon or a pinned icon. With Foldate's accessibility service (one setup step): a handle under each half of any app or split; swiping it up places Side Home in that half, and Side Home offers Back, Full screen and Swap. In a split, Side Home goes in with two see-through stepping stones (or, where those don't land, a drag into System UI's drop zone). Beside a single app it's always the drag: Android 16 ignores "launch adjacent" from anything but an activity ("Launch adjacent ignored due to missing source activity"), and a stepping stone would pair with itself, while System UI's drop zone moves the app over and takes the side you chose. The Side Home Quick Settings tile does the same for the app you were using (the service remembers it, since the shade hides everything under it), or opens Duo Home on the home screen. Full screen and Swap use the divider's own controls. With Shizuku, `am stack list` and `moveToSideStage` run the swipe under a split. The swipe under a split was confirmed on a Fold 8 by the owner on December 13; rows 0.21–0.26 of the Phase 0 results are the remaining checks. The original design notes follow.
 
 **Goal:** in a two-app split, swipe up under one half to turn just that half into a small app grid; pick an app to replace only that half.
 
 **Constraints**
 - Apps can't capture or opt out of the bottom-edge home gesture. Foldate needs its own trigger.
-- A standard app can't see split bounds without an accessibility service, which draws strict Play review for non-accessibility use.
+- A standard app can't see split bounds without an accessibility service, which draws strict Play review for non-accessibility use. (Foldate ships on GitHub, and now uses one, optional and limited to window positions: see section 5 of the research.)
 
 **Design**
 - **Trigger:** two slim handles drawn as an overlay just above the mandatory system-gesture area (use `WindowInsets.getMandatorySystemGestureInsets()`), one per half. On the Ultra in portrait, the halves may be stacked top and bottom; handle both layouts.
@@ -373,7 +377,7 @@ data class AppPair(id, pkgA, pkgB, trigger: Manual | OnUnfold)
 |---|---|---|
 | `<queries>` on launcher intent | List launchable apps | Avoids `QUERY_ALL_PACKAGES`, which Play restricts |
 | `PACKAGE_USAGE_STATS` (special access) | Foreground app timing in Flow | User grants it in Settings; explain why |
-| `SYSTEM_ALERT_WINDOW` | Unfold FX overlay, Side Home handles, posture pairs | Allowed with a clear in-app reason |
+| `SYSTEM_ALERT_WINDOW` | Unfold FX overlay | Allowed with a clear in-app reason |
 | `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_SPECIAL_USE` | Latency meter, Unfold FX | Declare the special use in Play Console; run only while the feature is on |
 | `POST_NOTIFICATIONS` | Required notification for the foreground service | — |
 | Shizuku API | Power mode | Many Play apps integrate it; self-pairing build may live outside Play |
@@ -455,9 +459,10 @@ Run `tools/spike/phase0.sh` and record the answers in `docs/phase0-results.md`. 
 - [ ] Latency meter with charts and export, before and after Early wake
 - [ ] Performance mode bundle with proof card
 
-### Phase 5: Lab, Side Home (2–4 weeks, timeboxed)
-- [ ] Handles overlay, picker activity, landing experiments A to C
-- [ ] Go or no-go at 45 of 50 swaps; demo video either way
+### Phase 5: Side Home (2–4 weeks, timeboxed)
+- [x] Handles overlay, Side Home screen, placement with Shizuku (`moveToSideStage`), Duo Home and Side Home in pairs (emulator, December 2026)
+- [ ] Phase 0 rows 0.14–0.20 on a Fold 8 and a Fold 8 Ultra
+- [ ] Go or no-go at 45 of 50 swaps on both models; demo video either way
 
 ### Phase 6: launch and pitch
 - [ ] Play listing, Data safety form, special-use foreground service declaration

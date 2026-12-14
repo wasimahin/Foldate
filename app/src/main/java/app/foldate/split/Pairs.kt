@@ -24,6 +24,13 @@ data class AppPair(val first: String, val second: String) {
 
     fun swapped() = AppPair(second, first)
 
+    /** The app paired with [pkg], or null if [pkg] isn't in this pair. */
+    fun partnerOf(pkg: String): String? = when (pkg) {
+        first -> second
+        second -> first
+        else -> null
+    }
+
     fun encode() = "$first|$second"
 
     companion object {
@@ -47,7 +54,11 @@ data class AppPair(val first: String, val second: String) {
  */
 class PairStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("split", Context.MODE_PRIVATE)
-    private val _pairs = MutableStateFlow(AppPair.decodeAll(prefs.getString(KEY, null)))
+
+    // Test builds could pair an app with Side Home; it now opens only from its Quick Settings tile.
+    private val _pairs = MutableStateFlow(
+        AppPair.decodeAll(prefs.getString(KEY, null)).filter { PairLauncher.SIDE_HOME !in listOf(it.first, it.second) },
+    )
     val pairs: StateFlow<List<AppPair>> = _pairs.asStateFlow()
 
     fun add(pair: AppPair) = save(listOf(pair) + _pairs.value.filter { it != pair && it != pair.swapped() })
@@ -72,7 +83,15 @@ object PairLauncher {
     const val ACTION_OPEN = "app.foldate.OPEN_PAIR"
     const val EXTRA_FIRST = "first"
     const val EXTRA_SECOND = "second"
+    const val EXTRA_FIRST_INTENT = "first_intent"
+    const val EXTRA_SECOND_INTENT = "second_intent"
     private const val MAX_DYNAMIC = 4
+
+    /** Stands for Side Home where an app's package name would go. Never a real package name. */
+    const val SIDE_HOME = "app.foldate:side-home"
+
+    /** Two Side Homes side by side: a home screen in each half. The Side Home tile opens it from the home screen. */
+    val DUO = AppPair(SIDE_HOME, SIDE_HOME)
 
     fun intent(context: Context, pair: AppPair): Intent =
         Intent(ACTION_OPEN).setClass(context, PairActivity::class.java)
@@ -82,13 +101,32 @@ object PairLauncher {
 
     fun open(context: Context, pair: AppPair) = context.startActivity(intent(context, pair))
 
-    fun label(context: Context, pkg: String): String = runCatching {
+    /**
+     * Opens two things side by side, each either an app ([firstPkg]/[secondPkg]) or a ready intent of Foldate's own
+     * ([firstIntent]/[secondIntent], e.g. Side Home). The first goes left (or top).
+     */
+    fun openSides(
+        context: Context,
+        firstPkg: String? = null,
+        firstIntent: Intent? = null,
+        secondPkg: String? = null,
+        secondIntent: Intent? = null,
+    ) {
+        val i = Intent(ACTION_OPEN).setClass(context, PairActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            .putExtra(EXTRA_FIRST, firstPkg)
+            .putExtra(EXTRA_SECOND, secondPkg)
+            .putExtra(EXTRA_FIRST_INTENT, firstIntent)
+            .putExtra(EXTRA_SECOND_INTENT, secondIntent)
+        context.startActivity(i)
+    }
+
+    fun label(context: Context, pkg: String): String = if (pkg == SIDE_HOME) "Side Home" else runCatching {
         val pm = context.packageManager
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     }.getOrDefault(pkg)
 
-    fun installed(context: Context, pkg: String): Boolean =
-        context.packageManager.getLaunchIntentForPackage(pkg) != null
+    fun installed(context: Context, pkg: String): Boolean = context.packageManager.getLaunchIntentForPackage(pkg) != null
 
     /** Adds the pair to the home screen. Returns false if the launcher doesn't take pinned icons. */
     fun pin(context: Context, pair: AppPair): Boolean {
@@ -104,7 +142,10 @@ object PairLauncher {
         sm.dynamicShortcuts = usable.take(MAX_DYNAMIC).mapIndexed { i, p -> shortcut(context, p, rank = i) }
         // Pinned icons of pairs that are gone stop working, with a plain message.
         val keep = usable.map { it.id }.toSet()
-        val gone = sm.pinnedShortcuts.map { it.id }.filter { it.startsWith("pair:") && it !in keep }
+        val pinned = sm.pinnedShortcuts.map { it.id }.filter { it.startsWith("pair:") && it !in keep }
+        val sideHome = pinned.filter { SIDE_HOME in it }
+        if (sideHome.isNotEmpty()) sm.disableShortcuts(sideHome, "Side Home now opens from its Quick Settings tile")
+        val gone = pinned - sideHome.toSet()
         if (gone.isNotEmpty()) sm.disableShortcuts(gone, "This pair was removed in Foldate")
         sm.enableShortcuts(sm.pinnedShortcuts.map { it.id }.filter { it in keep })
     }
@@ -135,8 +176,8 @@ object PairLauncher {
         val top = (px - size) / 2f
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         listOf(pair.first, pair.second).forEachIndexed { i, pkg ->
-            val icon = runCatching { context.packageManager.getApplicationIcon(pkg).toBitmap(size.toInt(), size.toInt()) }
-                .getOrNull() ?: return@forEachIndexed
+            val icon = runCatching { context.packageManager.getApplicationIcon(pkg).toBitmap(size.toInt(), size.toInt()) }.getOrNull()
+                ?: return@forEachIndexed
             val left = inset + i * (size + gap)
             c.drawBitmap(icon, null, RectF(left, top, left + size, top + size), paint)
         }

@@ -5,6 +5,7 @@ import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
 import app.foldate.motion.DeviceStateShell
+import app.foldate.motion.HingeLog
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
@@ -51,6 +52,11 @@ class ShellService : IShell.Stub() {
     }
 
     override fun startLog(sink: ILineSink, regex: String, tags: Array<String>) {
+        // Only the fold lines: with shell access logcat could read every app's log, so the filter is fixed here.
+        if (regex != HingeLog.LOGCAT_REGEX || tags.toList() != HingeLog.LOGCAT_TAGS) {
+            runCatching { sink.onEnd("not allowed") }
+            return
+        }
         stopLog()
         lastPing = SystemClock.elapsedRealtime()
         sinkBinder = sink.asBinder().also { runCatching { it.linkToDeath(appGone, 0) } }

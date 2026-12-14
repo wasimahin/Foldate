@@ -1,17 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.foldate.motion
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.os.Bundle
-import android.os.IBinder
-import android.os.Parcel
-import android.os.ParcelFileDescriptor
-import android.os.ResultReceiver
 import androidx.core.content.edit
-import org.lsposed.hiddenapibypass.HiddenApiBypass
-import java.io.File
-import java.util.concurrent.CountDownLatch
+import app.foldate.power.ShellTransaction
 import java.util.concurrent.TimeUnit
 
 /**
@@ -28,24 +20,10 @@ object DeviceStateShell {
     const val ROUTE_CMD = "cmd tool"
 
     /** The result when the command ran but its exit code never arrived: it may well have worked. */
-    const val UNKNOWN = -1
+    const val UNKNOWN = ShellTransaction.UNKNOWN
 
     private const val SERVICE = "device_state"
     private const val TIMEOUT_MS = 1_500L
-
-    /** IBinder.SHELL_COMMAND_TRANSACTION: '_CMD'. */
-    private const val SHELL_COMMAND_TRANSACTION =
-        ('_'.code shl 24) or ('C'.code shl 16) or ('M'.code shl 8) or 'D'.code
-
-    private val binder: IBinder? by lazy { lookUp() }
-
-    // ServiceManager is hidden; HiddenApiBypass opens it, and every caller copes with null.
-    @SuppressLint("PrivateApi")
-    private fun lookUp(): IBinder? = runCatching {
-        HiddenApiBypass.addHiddenApiExemptions("Landroid/os/ServiceManager;")
-        val sm = Class.forName("android.os.ServiceManager")
-        sm.getMethod("getService", String::class.java).invoke(null, SERVICE) as IBinder?
-    }.getOrNull()
 
     /** The first route that can read the current state, or null if neither can. */
     fun probe(): String? = listOf(ROUTE_BINDER, ROUTE_CMD).firstOrNull { r ->
@@ -60,43 +38,9 @@ object DeviceStateShell {
         1 to "${e.javaClass.simpleName}: ${e.message}"
     }
 
-    /**
-     * The shell-command transaction, with a pipe for the output and a receiver for the exit code. The output is
-     * read once the call returns; the allowlisted commands print far less than a pipe holds.
-     */
     private fun viaBinder(args: Array<String>): Pair<Int, String> {
-        val b = binder ?: return 1 to "no $SERVICE service"
-        val pipe = ParcelFileDescriptor.createPipe()
-        val input = ParcelFileDescriptor.open(File("/dev/null"), ParcelFileDescriptor.MODE_READ_ONLY)
-        val done = CountDownLatch(1)
-        var code = UNKNOWN
-        val receiver = object : ResultReceiver(null) {
-            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
-                code = resultCode
-                done.countDown()
-            }
-        }
-        val data = Parcel.obtain()
-        val reply = Parcel.obtain()
-        try {
-            data.writeFileDescriptor(input.fileDescriptor)
-            data.writeFileDescriptor(pipe[1].fileDescriptor)
-            data.writeFileDescriptor(pipe[1].fileDescriptor)
-            data.writeStringArray(args)
-            data.writeStrongBinder(null) // no ShellCallback
-            receiver.writeToParcel(data, 0)
-            b.transact(SHELL_COMMAND_TRANSACTION, data, reply, 0)
-            reply.readException()
-        } finally {
-            data.recycle()
-            reply.recycle()
-            input.close()
-            pipe[1].close()
-        }
-        // The command has run by the time transact returns; the exit code follows a moment later.
-        val out = ParcelFileDescriptor.AutoCloseInputStream(pipe[0]).bufferedReader().use { it.readText() }
-        done.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        return code to out.trim()
+        val b = ShellTransaction.service(SERVICE) ?: return 1 to "no $SERVICE service"
+        return ShellTransaction.run(b, args, TIMEOUT_MS)
     }
 
     private fun viaTool(args: Array<String>): Pair<Int, String> {

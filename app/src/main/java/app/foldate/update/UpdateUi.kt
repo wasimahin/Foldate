@@ -118,7 +118,7 @@ fun UpdatePrompt(updater: Updater) {
 
 /** About Foldate, as a page: the version, updates and the project's links. */
 @Composable
-fun AboutScreen(updater: Updater) {
+fun AboutScreen(updater: Updater, onGuide: () -> Unit) {
     val context = LocalContext.current
     val prefs by updater.settings.collectAsStateWithLifecycle()
     val state by updater.state.collectAsStateWithLifecycle()
@@ -180,6 +180,10 @@ fun AboutScreen(updater: Updater) {
                 icon = FoldIcons.Lab,
                 iconTint = MaterialTheme.colorScheme.tertiary,
             ) { on -> updater.setPrefs { it.copy(beta = on) } }
+        }
+
+        Section(title = "Help") {
+            LinkRow("Setup guide", FoldIcons.Play, subtitle = "Every step again: the animation, Side Home and Shizuku") { onGuide() }
         }
 
         Section(title = "Project") {

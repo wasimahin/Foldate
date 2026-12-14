@@ -4,7 +4,7 @@
 package app.foldate
 
 import android.annotation.SuppressLint
-import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -45,6 +45,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,16 +56,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.viewmodel.compose.viewModel
-import app.foldate.fit.FitScreen
-import app.foldate.fit.FitViewModel
-import app.foldate.lab.LabScreen
 import app.foldate.motion.CustomAnimation
 import app.foldate.motion.EdgeColor
 import app.foldate.motion.FlowTab
@@ -78,6 +76,9 @@ import app.foldate.motion.VeilOverlay
 import app.foldate.motion.VeilPhase
 import app.foldate.motion.VeilStyle
 import app.foldate.motion.palette
+import app.foldate.guide.FirstRunGuide
+import app.foldate.guide.Guide
+import app.foldate.split.PairLauncher
 import app.foldate.split.SplitScreen
 import app.foldate.ui.FoldIcons
 import app.foldate.ui.theme.FoldateTheme
@@ -86,17 +87,28 @@ import app.foldate.update.AboutScreen
 import app.foldate.update.UpdatePrompt
 import app.foldate.update.UpdateState
 import app.foldate.update.Updater
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    /** A page asked for by whatever opened Foldate (the Side Home tile opens Split, to set it up). */
+    private val askedFor = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val container = (application as FoldateApp).container
         freezePreview(intent)
         showUpdate(intent)
+        if (savedInstanceState == null) askedFor.value = intent?.getStringExtra(EXTRA_PAGE)
         setContent {
-            FoldateTheme { FoldateRoot(this, container) }
+            FoldateTheme { FoldateRoot(container, askedFor.value) { askedFor.value = null } }
+        }
+        // Keeps Foldate's icon shortcuts (your pairs) current; Android allows that freely while it's open.
+        if (savedInstanceState == null) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching { PairLauncher.publishShortcuts(applicationContext, container.pairs.pairs.value) }
+            }
         }
     }
 
@@ -104,6 +116,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         freezePreview(intent)
         showUpdate(intent)
+        intent.getStringExtra(EXTRA_PAGE)?.let { askedFor.value = it }
     }
 
     /** Opened from the update notification: bring up the update. */
@@ -113,10 +126,17 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { updater.showFromNotification() }
     }
 
-    private companion object {
+    companion object {
+        private const val EXTRA_PAGE = "page"
+
         // Debug builds only. Built on the application context, so it holds no activity.
         @SuppressLint("StaticFieldLeak")
-        var debugOverlay: VeilOverlay? = null
+        private var debugOverlay: VeilOverlay? = null
+
+        /** Opens Foldate on the Split page, where Side Home is set up. */
+        fun splitSetup(context: Context): Intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(EXTRA_PAGE, Dest.SPLIT.name)
     }
 
     /** Debug builds only: `am start ... --ef freeze 0.35 [--ef speed 3]` holds the preview at one moment. */
@@ -158,33 +178,53 @@ class MainActivity : ComponentActivity() {
 /** The app's places. On the cover screen they're a bar along the bottom; on the inner screen, a rail down the side. */
 private enum class Dest(val title: String, val icon: ImageVector) {
     FLOW("Flow", FoldIcons.Flow),
-    FIT("Fit", FoldIcons.Fit),
     SPLIT("Split", FoldIcons.Split),
-    LAB("Lab", FoldIcons.Lab),
     ABOUT("About", FoldIcons.Info),
 }
 
+/** A place in the navigation: one of Foldate's own, or (debug builds only) a testing page. */
+private class NavItem(val key: String, val title: String, val icon: ImageVector)
+
 @Composable
-private fun FoldateRoot(activity: Activity, container: AppContainer) {
-    // Re-detect when the window changes size (fold, unfold, rotate, split). The activity handles these itself.
+private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: () -> Unit) {
+    // Re-measure when the window changes size (fold, unfold, rotate, split). The activity handles these itself.
     val windowSize = LocalWindowInfo.current.containerSize
-    val profile = remember(windowSize) { container.deviceDetector.detect(activity) }
-    var dest by rememberSaveable { mutableStateOf(Dest.FLOW) }
+    val context = LocalContext.current
+    var dest by rememberSaveable { mutableStateOf(Dest.FLOW.name) }
+    // The first-run guide, once; About opens it again.
+    var guide by rememberSaveable { mutableStateOf(!Guide.done(context)) }
+    if (guide) {
+        FirstRunGuide(container) {
+            Guide.markDone(context)
+            guide = false
+        }
+        return
+    }
+    LaunchedEffect(askedFor) {
+        if (askedFor != null) {
+            dest = askedFor
+            onAnswered()
+        }
+    }
     UpdatePrompt(container.updater)
     val update by container.updater.state.collectAsStateWithLifecycle()
     val badge = update is UpdateState.Available
-    val fitVm: FitViewModel = viewModel { FitViewModel(container.appScanner) }
     val wide = with(LocalDensity.current) { windowSize.width.toDp() } >= 600.dp
-    BackHandler(enabled = dest != Dest.FLOW) { dest = Dest.FLOW }
+    BackHandler(enabled = dest != Dest.FLOW.name) { dest = Dest.FLOW.name }
 
+    val dev = DevTools.pages
+    val items = remember(dev.size) {
+        Dest.entries.filter { it != Dest.ABOUT }.map { NavItem(it.name, it.title, it.icon) } +
+            dev.mapIndexed { i, p -> NavItem("dev$i", p.title, p.icon) } +
+            NavItem(Dest.ABOUT.name, Dest.ABOUT.title, Dest.ABOUT.icon)
+    }
     val page: @Composable () -> Unit = {
         Crossfade(dest, animationSpec = tween(200), label = "page") { d ->
             when (d) {
-                Dest.FLOW -> FlowTab(profile, container.hingeProbe, container.motion, wide)
-                Dest.FIT -> FitScreen(profile, fitVm, container.iconCache)
-                Dest.SPLIT -> SplitScreen(container.pairs, container.appScanner, container.iconCache)
-                Dest.LAB -> LabScreen(container.lab)
-                Dest.ABOUT -> AboutScreen(container.updater)
+                Dest.FLOW.name -> FlowTab(container.motion, wide)
+                Dest.SPLIT.name -> SplitScreen(container.pairs, container.launchables, container.iconCache, container.sideHome)
+                Dest.ABOUT.name -> AboutScreen(container.updater, onGuide = { guide = true })
+                else -> dev.getOrNull(d.removePrefix("dev").toIntOrNull() ?: -1)?.content?.invoke()
             }
         }
     }
@@ -198,12 +238,12 @@ private fun FoldateRoot(activity: Activity, container: AppContainer) {
                     header = { AppMark(Modifier.padding(top = 12.dp, bottom = 20.dp)) },
                     modifier = Modifier.padding(horizontal = 6.dp),
                 ) {
-                    Dest.entries.forEach { d ->
-                        if (d == Dest.ABOUT) Spacer(Modifier.weight(1f))
+                    items.forEach { d ->
+                        if (d.key == Dest.ABOUT.name) Spacer(Modifier.weight(1f))
                         NavigationRailItem(
-                            selected = dest == d,
-                            onClick = { dest = d },
-                            icon = { DestIcon(d, badge && d == Dest.ABOUT) },
+                            selected = dest == d.key,
+                            onClick = { dest = d.key },
+                            icon = { DestIcon(d.icon, badge && d.key == Dest.ABOUT.name) },
                             label = { Text(d.title) },
                             colors = NavigationRailItemDefaults.colors(
                                 indicatorColor = c.primary.copy(alpha = 0.14f),
@@ -228,11 +268,11 @@ private fun FoldateRoot(activity: Activity, container: AppContainer) {
             containerColor = c.background,
             bottomBar = {
                 NavigationBar(containerColor = c.surfaceContainer, tonalElevation = 0.dp) {
-                    Dest.entries.forEach { d ->
+                    items.forEach { d ->
                         NavigationBarItem(
-                            selected = dest == d,
-                            onClick = { dest = d },
-                            icon = { DestIcon(d, badge && d == Dest.ABOUT) },
+                            selected = dest == d.key,
+                            onClick = { dest = d.key },
+                            icon = { DestIcon(d.icon, badge && d.key == Dest.ABOUT.name) },
                             label = { Text(d.title) },
                             colors = NavigationBarItemDefaults.colors(
                                 indicatorColor = c.primary.copy(alpha = 0.14f),
@@ -250,11 +290,11 @@ private fun FoldateRoot(activity: Activity, container: AppContainer) {
 }
 
 @Composable
-private fun DestIcon(d: Dest, badge: Boolean) {
+private fun DestIcon(icon: ImageVector, badge: Boolean) {
     if (badge) {
-        BadgedBox(badge = { Badge() }) { Icon(d.icon, null) }
+        BadgedBox(badge = { Badge() }) { Icon(icon, null) }
     } else {
-        Icon(d.icon, null)
+        Icon(icon, null)
     }
 }
 

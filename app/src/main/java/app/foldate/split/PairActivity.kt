@@ -15,6 +15,9 @@ import android.widget.Toast
  * Android 12L and later put an app opened with "launch adjacent" next to the full-screen app that opened it. So
  * this opens the second app beside itself, then the first app in its own place, and closes. On the cover screen,
  * or where split screen isn't possible, the first app opens on its own.
+ *
+ * It must be opaque. If a split is on screen when it opens (from a Quick Settings tile, say) and it were
+ * see-through, that split would stay active and the second app would join it instead of starting a new one.
  */
 class PairActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
@@ -28,8 +31,16 @@ class PairActivity : Activity() {
         val first = intent.getStringExtra(PairLauncher.EXTRA_FIRST)
         val second = intent.getStringExtra(PairLauncher.EXTRA_SECOND)
         val pm = packageManager
-        val a = first?.let { pm.getLaunchIntentForPackage(it) }
-        val b = second?.let { pm.getLaunchIntentForPackage(it) }
+        // A side can also be Side Home (Duo Home, from the Side Home tile), or a ready intent of Foldate's own.
+        fun resolve(pkg: String?, side: Side, other: String?): Intent? = when (pkg) {
+            null -> null
+            PairLauncher.SIDE_HOME -> SideHomeActivity.intent(this, side, other = other?.takeIf { it != PairLauncher.SIDE_HOME })
+            else -> pm.getLaunchIntentForPackage(pkg)
+        }
+        val a = intent.getParcelableExtra(PairLauncher.EXTRA_FIRST_INTENT, Intent::class.java)
+            ?: resolve(first, Side.LEFT, second)
+        val b = intent.getParcelableExtra(PairLauncher.EXTRA_SECOND_INTENT, Intent::class.java)
+            ?: resolve(second, Side.RIGHT, first)
         if (a == null || b == null) {
             val missing = listOfNotNull(first.takeIf { a == null }, second.takeIf { b == null })
                 .joinToString(" and ") { PairLauncher.label(this, it) }
@@ -38,6 +49,11 @@ class PairActivity : Activity() {
             return
         }
         b.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (resources.configuration.smallestScreenWidthDp < LARGE_SCREEN_DP && first == PairLauncher.SIDE_HOME && second == first) {
+            Toast.makeText(this, "Open your phone to use Duo Home", Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
         if (resources.configuration.smallestScreenWidthDp < LARGE_SCREEN_DP) {
             // The cover screen: one app at a time.
             startActivity(a.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package app.foldate.lab
+package app.foldate.motion
 
 import android.annotation.SuppressLint
 import android.content.Context

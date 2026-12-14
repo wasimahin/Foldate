@@ -24,8 +24,8 @@ android {
         applicationId = "app.foldate"
         minSdk = 34
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.4.0-beta.4"
+        versionCode = 10
+        versionName = "0.5.0-beta.1"
         buildConfigField("boolean", "BRIDGE", "false")
         buildConfigField("String", "UPDATE_REPO", "\"wasimahin/Foldate\"")
     }
@@ -42,6 +42,12 @@ android {
     }
 
     buildTypes {
+        // Installs beside the published app (its own name, data and update check off), so a phone can test both.
+        debug {
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            buildConfigField("String", "UPDATE_REPO", "\"\"")
+        }
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true

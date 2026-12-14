@@ -14,8 +14,6 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Turn the animation back on after a restart, if it was on. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Lab: keep recording sensors while the phone is folded. -->
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- See launchable apps without QUERY_ALL_PACKAGES (restricted on Play). -->
     <queries>
@@ -24,6 +22,11 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Home screen apps: the Side Home tile opens Duo Home over them instead. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
         </intent>
     </queries>
 
@@ -60,6 +63,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Side Home: a home screen for half the screen. A new task each time, kept out of Recents. -->
+        <activity
+            android:name=".split.SideHomeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.sidehome"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Foldate.SideHome" />
+
         <service
             android:name=".motion.MotionService"
             android:exported="false"
@@ -67,6 +81,30 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Follows the hinge angle to animate unfolding and switch to the inner screen early" />
+        </service>
+        <!-- Side Home's stepping stone into a half of a split. Invisible, gone at once. -->
+        <activity
+            android:name=".split.SideHop"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="${applicationId}.hop"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden"
+            android:theme="@style/Theme.Foldate.SideHome" />
+
+        <!-- The Side Home tile's helper: sees which app is on screen and where, and places Side Home beside it. -->
+        <service
+            android:name=".split.SplitAccess"
+            android:exported="false"
+            android:label="@string/split_access_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/split_access" />
         </service>
         <!-- Quick Settings: turn the animation on and off. -->
         <service
@@ -81,6 +119,17 @@
             <meta-data
                 android:name="android.service.quicksettings.TOGGLEABLE_TILE"
                 android:value="true" />
+        </service>
+        <!-- Quick Settings: Side Home beside the app you're using (Duo Home from the home screen). -->
+        <service
+            android:name=".split.SideHomeTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_side_home"
+            android:label="Side Home"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
         </service>
         <!-- Shizuku hands Foldate its binder through this provider (optional boost). -->
         <provider
@@ -104,13 +153,5 @@
             </intent-filter>
         </receiver>
 
-        <service
-            android:name=".lab.LabService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Records hinge and motion sensors for a user-started experiment" />
-        </service>
     </application>
 </manifest>

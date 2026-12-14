@@ -2,14 +2,13 @@
 package app.foldate
 
 import android.app.Application
-import app.foldate.device.DeviceDetector
-import app.foldate.fit.AppScanner
-import app.foldate.fit.IconCache
-import app.foldate.flow.HingeProbe
-import app.foldate.lab.LabRecorder
 import app.foldate.motion.MotionHub
 import app.foldate.power.Boost
+import app.foldate.split.Launchables
 import app.foldate.split.PairStore
+import app.foldate.split.SideHistory
+import app.foldate.split.SideHomeSettings
+import app.foldate.ui.IconCache
 import app.foldate.update.Updater
 
 class FoldateApp : Application() {
@@ -24,13 +23,12 @@ class FoldateApp : Application() {
 
 /** Hand-wired dependencies. Swap for a DI framework only when this gets unwieldy. */
 class AppContainer(app: Application) {
-    val deviceDetector = DeviceDetector(app)
-    val appScanner = AppScanner(app)
     val iconCache = IconCache(app)
-    val hingeProbe = HingeProbe(app)
     val boost = Boost(app)
     val motion = MotionHub(app, boost)
-    val lab = LabRecorder(app)
     val updater = Updater(app)
     val pairs = PairStore(app)
+    val launchables = Launchables(app)
+    val sideHistory = SideHistory(app)
+    val sideHome = SideHomeSettings(app)
 }

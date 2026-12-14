@@ -5,6 +5,37 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0-beta.1] - 2026-12-13
+
+### Added
+- **Side Home: a home screen for half the screen.** With any app open, swipe down Quick Settings and tap
+  **Side Home**: your app moves over and Side Home opens beside it. Pick an app there and the two sit side by side.
+  In a split, the tile replaces the app you're not using. Side Home shows your apps over a soft wash of your
+  wallpaper's colours, with a search bar and a dock that learns which apps you use beside which; search and press
+  Enter to open the top result. From it, go **Back**, make the other app **Full screen**, or **Swap** sides.
+- **Duo Home:** on the home screen, the Side Home tile opens Side Home in both halves, to build a split from nothing.
+- The Quick Settings tile is the one way to open Side Home: nothing on screen, no gestures to trigger by accident.
+- Side Home needs one setup step: turn on Foldate's accessibility service, **Foldate split screen**. It only reads
+  where windows are and which apps they belong to, and receives nothing while the tile isn't in Quick Settings. The
+  Split tab walks through it, including Android's "Restricted setting" step for apps installed from GitHub.
+- **A first-run guide** that explains each feature and walks through every setting, one tap at a time, with a tick
+  as each is done: the fold animation's permissions, picking its look, Side Home's setup and tile, and the optional
+  Shizuku boost. It ends with a summary of what's on. Skip any step; open it again from **About > Setup guide**.
+- **Tips for One UI's own split screen** in the Split tab: the two-finger swipe that's off on new phones, keeping
+  the taskbar on screen, resizing and swapping with the divider, and Multi window for all apps.
+
+### Changed
+- The Split tab leads with Side Home, shown working in a small looping demo, then its setup and the tile.
+- The Shizuku setup steps are shared between the guide and the Flow tab.
+- Security: the Shizuku helper accepts only Foldate's own fold-log filter, and runs no split-screen commands. Update
+  downloads are checked to end up on GitHub after redirects. The release workflow's actions are pinned to exact
+  commits.
+
+### Removed
+- The **Fit** tab, which guessed which apps fill the inner screen. It may come back once it can do more than guess.
+- Testing tools are no longer in releases: the **Lab** tab, the **Hinge probe** and the **Recent folds and unfolds**
+  list are in developer builds only.
+
 ## [0.4.0-beta.4] - 2026-12-12
 
 ### Added
@@ -122,7 +153,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - First test build: Fit tab (which apps fill the inner screen) and the Hinge probe.
 
-[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.4.0-beta.4...HEAD
+[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.1...HEAD
+[0.5.0-beta.1]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.1
 [0.4.0-beta.4]: https://github.com/wasimahin/Foldate/releases/tag/v0.4.0-beta.4
 [0.3.0]: https://github.com/wasimahin/Foldate/releases/tag/v0.3.0
 [0.2.0]: https://github.com/wasimahin/Foldate/releases/tag/v0.2.0

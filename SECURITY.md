@@ -22,5 +22,23 @@ The helper (`app/src/main/java/app/foldate/power/ShellService.kt`) only:
 - reads the system log, filtered to the fold lines (`lid_angle_fusion`, device-state commits), and
 - runs `cmd device_state` with an allowlist: `print-states`, `print-state`, `state <id>`, `state reset`.
 
-It resets the screen state if the app stops responding, dies or disconnects. Anything that lets it do more is a
-security bug.
+It resets the screen state if the app stops responding, dies or disconnects. The helper itself enforces both
+limits: it refuses any other log filter or command. Anything that lets it do more is a security bug.
+
+## What the accessibility service may do
+
+**Foldate split screen** (`app/src/main/java/app/foldate/split/SplitAccess.kt`, configured in
+`app/src/main/res/xml/split_access.xml`) is optional and only:
+
+- listens for window changes, and only while the Side Home tile is in Quick Settings;
+- reads where windows are, which app each belongs to, and the split divider's controls (for Full screen and Swap);
+- when you tap the Side Home tile, plays the drag that places Side Home, or taps the divider's control you chose.
+
+It doesn't read what apps show, never types, and sends nothing anywhere. Anything else is a security bug.
+
+## Releases
+
+Releases are built, tested and signed by GitHub Actions from a version tag
+([release.yml](.github/workflows/release.yml)). The workflow refuses an APK signed with any key but Foldate's
+release key, and every action it uses is pinned to an exact commit. Each release lists its APK's SHA-256, and the
+app checks downloads against it before handing them to Android, which only accepts updates signed with the same key.
