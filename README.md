@@ -33,8 +33,9 @@ Settings, for split screen without the fuss. No ads, no tracking, no account.
 **Split: Side Home and app pairs**
 - **Side Home** is a home screen for half the screen. With any app open, swipe down Quick Settings and tap
   **Side Home**: your app moves over and Side Home opens beside it. Pick an app there and the two sit side by side.
-- In a split, the tile replaces the app you're not using. On the home screen it opens **Duo Home**, Side Home in
-  both halves, to build a split from nothing.
+- In a split, each half gets its own Side Home, and each remembers its app: tap **Back** on the side you want to
+  keep, and pick a new app on the other. On the home screen the tile opens **Duo Home**, Side Home in both halves,
+  to build a split from nothing.
 - From Side Home, go **Back**, make the other app **Full screen**, or **Swap** sides.
 - The Quick Settings tile is the one way to open Side Home: nothing else on screen, no handles, no gestures to
   learn or trigger by accident.
@@ -88,10 +89,16 @@ colour. The **Flow** tab has the rest: a different look for folding, colours, ti
 | Turn on **Foldate split screen** | Accessibility settings (on Galaxy phones, under **Installed apps**) | Side Home needs to see which app is open and where, and to place itself beside it |
 | Add the **Side Home** tile | Android's "Add tile" prompt | The tile is how you open Side Home |
 
-If **Foldate split screen** is greyed out or Android says **Restricted setting**: Android does that for apps
-installed from outside the Play Store. Open Settings > Apps > Foldate, tap **⋮** at the top right, tap **Allow
-restricted settings**, and try again. You can also move the tile to the front of Quick Settings, so it's always
-in reach.
+**Android's extra step for downloaded apps.** Android keeps the **Foldate split screen** switch greyed out for
+any app installed from a download rather than an app store, to stop malware from tricking people into turning on
+accessibility. No app can skip this, so Foldate walks you through it, opening each screen for you:
+
+1. In Accessibility settings, tap **Foldate split screen**. Android says **App was denied access**: tap **Close**.
+2. In Foldate's App info, tap **⋮** at the top right, then **Allow restricted settings**, and confirm it's you. (The
+   option appears only after step 1.)
+3. Tap **Foldate split screen** again, turn it on, and tap **Allow**. Foldate comes back by itself.
+
+You do this once. You can also move the Side Home tile to the front of Quick Settings, so it's always in reach.
 
 **4. The Shizuku boost (optional).** See [below](#the-shizuku-boost-optional).
 
@@ -169,7 +176,7 @@ warning for every accessibility service.
 button, and tell you when an update is out. "Run in the background" (optional, from **Keep it running**) stops
 battery saving from closing Foldate, which would stop the animation. Internet is only for update checks.
 
-**Side Home doesn't open.** Open the **Split** tab: it shows what's left to set up. Foldate split screen must be
+**Side Home doesn't open.** Open the **Split** tab: it shows what's left to set up, step by step. Foldate split screen must be
 on in Accessibility settings, and the Side Home tile added. Use the tile on the inner screen, with the phone unlocked. If Foldate says it
 couldn't open Side Home, tap the tile again. Some apps don't support split screen: turn on **Settings > Advanced
 features > Labs > Multi window for all apps**.

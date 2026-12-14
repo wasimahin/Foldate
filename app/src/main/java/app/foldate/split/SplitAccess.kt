@@ -16,6 +16,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
@@ -97,6 +98,8 @@ class SplitAccess : AccessibilityService() {
         background.post { homes = homeApps() }
         _connected.value = true
         Log.i(TAG, "connected")
+        // Just turned on from Foldate's setup: back to Foldate.
+        SetupReturn.serviceConnected(this)
     }
 
     /** While the tile isn't in Quick Settings, the system sends this nothing at all. */
@@ -262,8 +265,8 @@ class SplitAccess : AccessibilityService() {
 
     /**
      * From the Quick Settings tile: closes the shade, then opens Side Home beside the app you're using. One app on
-     * screen moves to the left and Side Home takes the right; in a split, Side Home replaces the app you're not
-     * using.
+     * screen moves to the left and Side Home takes the right. In a split, every half gets its own Side Home, each
+     * keeping its app for Back: back on the side you want to keep, and pick a new app on the other.
      */
     fun besideCurrent() {
         performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
@@ -276,13 +279,9 @@ class SplitAccess : AccessibilityService() {
             main.post {
                 val target = r?.takeUnless { it.covered }?.let { it.split ?: it.single }
                 when {
-                    target != null -> {
-                        val pane = if (target.single) target.panes.last() else {
-                            target.panes.filter { it.side != target.focused && !isSideHome(it) }.lastOrNull()
-                        }
-                        // The shade's window lingers a moment after it's gone from the list; let it finish.
-                        if (pane != null) main.postDelayed({ open(pane, target) }, SHADE_SETTLE_MS) else Log.i(TAG, "tile: Side Home is already there")
-                    }
+                    // The shade's window lingers a moment after it's gone from the list; let it finish.
+                    target != null && target.single -> main.postDelayed({ open(target.panes.last(), target) }, SHADE_SETTLE_MS)
+                    target != null -> main.postDelayed({ fillSplit(target) }, SHADE_SETTLE_MS)
                     SystemClock.uptimeMillis() < until -> tryBeside(until)
                     else -> {
                         Log.w(TAG, "tile: no app to open Side Home beside")
@@ -291,6 +290,39 @@ class SplitAccess : AccessibilityService() {
                 }
             }
         }, SHADE_POLL_MS)
+    }
+
+    /**
+     * In a split: Side Home into each half in turn (the one you're not using first), each remembering the app it
+     * covers so Back brings that app back. One at a time, since each placement changes the split the next one reads.
+     */
+    private fun fillSplit(split: SplitSnapshot) {
+        val pane = split.panes.filter { !isSideHome(it) }.minByOrNull { if (it.side == split.focused) 1 else 0 }
+        if (pane == null) {
+            Log.i(TAG, "tile: Side Home is in every half already")
+            return
+        }
+        fillingUntil = SystemClock.uptimeMillis() + PLACE_WAIT_MS
+        open(pane, split)
+        whenPlaced(pane.side, fillingUntil)
+    }
+
+    /** Until when the tile is filling a split with Side Homes (a missed stepping stone's retry included). */
+    private var fillingUntil = 0L
+
+    /** Once Side Home shows in [side], goes on to the next half that still has an app. */
+    private fun whenPlaced(side: Side, until: Long) {
+        background.postDelayed({
+            val now = read()?.split
+            main.post {
+                when {
+                    now?.pane(side)?.let(::isSideHome) == true -> fillSplit(now)
+                    SystemClock.uptimeMillis() < until -> whenPlaced(side, until)
+                    // A drop that fails says so itself.
+                    else -> Log.w(TAG, "tile: Side Home didn't show in the $side half")
+                }
+            }
+        }, PLACE_POLL_MS)
     }
 
     /** Says so, rather than leaving a tap on the tile with nothing to show for it. */
@@ -304,7 +336,9 @@ class SplitAccess : AccessibilityService() {
         // The screen is about to change on purpose; look again once it has.
         quietUntil = SystemClock.uptimeMillis() + QUIET_MS
         schedule(0)
-        val other = split.other(pane.side)
+        // With Side Home going into every half, the app beside this one is about to go too.
+        val filling = SystemClock.uptimeMillis() < fillingUntil
+        val other = split.other(pane.side).takeUnless { filling || it == null || isSideHome(it) }
         // One app on its own moves over (only a drop does that); Back then closes Side Home and gives it the screen.
         val home = SideHomeActivity.intent(this, side = pane.side, other = other?.pkg, previous = pane.pkg.takeUnless { split.single })
         when {
@@ -548,6 +582,10 @@ class SplitAccess : AccessibilityService() {
         private const val SHADE_WAIT_MS = 1_500L
         private const val SHADE_POLL_MS = 120L
         private const val SHADE_SETTLE_MS = 250L
+
+        /** How long one half's Side Home may take to show (a drop retries for about a second), and how often to look. */
+        private const val PLACE_WAIT_MS = 4_000L
+        private const val PLACE_POLL_MS = 120L
         private const val DROP_RETRIES = 3
         private const val DROP_RETRY_MS = 300L
         private const val DRAG_WAIT_MS = 160L
@@ -590,21 +628,27 @@ class SplitAccess : AccessibilityService() {
             return list.split(':').any { ComponentName.unflattenFromString(it) == me }
         }
 
-        /** Opens this service's page in Accessibility settings (or the list, where that page can't be opened). */
+        /**
+         * Opens Accessibility settings at Foldate split screen. Settings starts afresh, so it doesn't reopen on
+         * whatever page it was left on. Stock Android opens a service's own page only for system apps (it shows the
+         * list instead, and loses the highlight), so there the list opens with Foldate's entry highlighted. One UI
+         * lists downloaded services on a page of their own, so on Galaxy phones the service's page is tried first.
+         */
         fun openSettings(context: Context) {
             val me = ComponentName(context, SplitAccess::class.java).flattenToString()
-            // A service's own page opens only for system apps on stock Android (not a public constant); some phones allow it.
-            val details = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
-                .putExtra(Intent.EXTRA_COMPONENT_NAME, me)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (runCatching { context.startActivity(details) }.isSuccess) return
+            if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) {
+                val details = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                    .putExtra(Intent.EXTRA_COMPONENT_NAME, me)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                if (runCatching { context.startActivity(details) }.isSuccess) return
+            }
             // Otherwise the list, with Foldate's entry picked out where Settings supports that.
             runCatching {
                 context.startActivity(
                     Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                         .putExtra(SETTINGS_KEY, me)
                         .putExtra(SETTINGS_ARGS, Bundle().apply { putString(SETTINGS_KEY, me) })
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                 )
             }
         }

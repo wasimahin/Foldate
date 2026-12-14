@@ -74,8 +74,8 @@ import app.foldate.power.ShizukuSetup
 import app.foldate.split.SideHomeDemo
 import app.foldate.split.SideHomeSettings
 import app.foldate.split.SplitAccess
+import app.foldate.split.AccessSetup
 import app.foldate.split.addTile
-import app.foldate.split.openAppInfo
 import app.foldate.ui.FoldIcons
 import app.foldate.ui.Hint
 import app.foldate.ui.IconTile
@@ -413,15 +413,7 @@ private fun SideHomeStep(sideHome: SideHomeSettings) {
                 "and which app each belongs to, never what's in them, and sends nothing anywhere.",
             done = accessOn,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { SplitAccess.openSettings(context) }) { Text("Open Accessibility settings") }
-                Hint(
-                    "Tap Foldate split screen (on Galaxy phones it's under Installed apps) and turn it on. Greyed " +
-                        "out, or does Android say \"Restricted setting\"? It does that for apps installed from outside " +
-                        "the Play Store: open App info, tap ⋮ at the top, then Allow restricted settings, and try again.",
-                )
-                TextButton(onClick = { openAppInfo(context) }) { Text("Open App info") }
-            }
+            AccessSetup(Modifier.padding(top = 4.dp))
         }
         RowDivider(58.dp)
         Task(
@@ -436,8 +428,9 @@ private fun SideHomeStep(sideHome: SideHomeSettings) {
         Task(
             3,
             "Try it",
-            "Open any app, swipe down from the top of the screen, and tap Side Home. In a split, it replaces the app " +
-                "you're not using. On the home screen it opens Duo Home: Side Home in both halves.",
+            "Open any app, swipe down from the top of the screen, and tap Side Home. In a split, each half gets its " +
+                "own Side Home: tap Back on the side you want to keep, and pick an app on the other. On the home " +
+                "screen it opens Side Home in both halves.",
             done = false,
         )
     }

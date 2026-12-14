@@ -397,13 +397,7 @@ private fun SideHomeSection(sideHome: SideHomeSettings) {
                         "service. Foldate only looks at where windows are and which apps they belong to, never " +
                         "what's in them, and sends nothing anywhere.",
                 )
-                Button(onClick = { SplitAccess.openSettings(context) }) { Text("Turn on Foldate split screen") }
-                Hint(
-                    "Greyed out, or does Android say \"Restricted setting\"? It does that for apps installed from " +
-                        "outside the Play Store. Open App info, tap ⋮ at the top, then Allow restricted settings, " +
-                        "and try again.",
-                )
-                FilledTonalButton(onClick = { openAppInfo(context) }) { Text("Open App info") }
+                AccessSetup()
             }
         }
     } else if (!connected) {
@@ -417,8 +411,8 @@ private fun SideHomeSection(sideHome: SideHomeSettings) {
 
     Section(
         title = "Open Side Home",
-        footer = "In a split, Side Home replaces the app you're not using. On the home screen, the tile opens Duo " +
-            "Home: Side Home in both halves.",
+        footer = "In a split, each half gets its own Side Home: tap Back on the side you want to keep, and pick an " +
+            "app on the other. On the home screen, the tile opens Side Home in both halves.",
     ) {
         SettingRow(
             "Side Home tile",
@@ -604,7 +598,7 @@ internal fun openAppInfo(context: Context) {
     runCatching {
         context.startActivity(
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
     }
 }

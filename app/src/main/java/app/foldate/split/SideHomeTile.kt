@@ -10,8 +10,8 @@ import app.foldate.MainActivity
 
 /**
  * The Side Home tile in Quick Settings, the one way to open Side Home. With an app open, one tap moves it to one
- * side and opens Side Home beside it; in a split, Side Home replaces the app you're not using. On the home screen it
- * opens Duo Home, Side Home in both halves. It needs Foldate's accessibility service to see what's on screen; until
+ * side and opens Side Home beside it. In a split, each half gets a Side Home of its own, and Back in either brings
+ * its app back. On the home screen it opens Duo Home, Side Home in both halves. It needs Foldate's accessibility service to see what's on screen; until
  * that's on, it opens the setup in Foldate.
  */
 class SideHomeTile : TileService() {

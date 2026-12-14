@@ -5,6 +5,19 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0-beta.2] - 2026-12-13
+
+### Added
+- **Side Home in both halves of a split.** In a split, the Side Home tile now gives each half its own Side Home,
+  and each remembers its app: tap Back on the side you want to keep, and pick a new app on the other.
+
+### Changed
+- **Turning on Foldate split screen is guided step by step.** Android greys out the switch for apps installed from
+  a download until you allow it. Foldate now spots that and walks through Android's three steps, opening each screen
+  and ticking each one off, in the guide and the Split tab, with Android's own wording ("App was denied access").
+  Accessibility settings opens with Foldate's entry highlighted, and once the switch is on, Foldate comes back by
+  itself, on the page you left.
+
 ## [0.5.0-beta.1] - 2026-12-13
 
 ### Added
@@ -153,7 +166,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - First test build: Fit tab (which apps fill the inner screen) and the Hinge probe.
 
-[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.1...HEAD
+[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.2...HEAD
+[0.5.0-beta.2]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.2
 [0.5.0-beta.1]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.1
 [0.4.0-beta.4]: https://github.com/wasimahin/Foldate/releases/tag/v0.4.0-beta.4
 [0.3.0]: https://github.com/wasimahin/Foldate/releases/tag/v0.3.0
