@@ -31,14 +31,14 @@ Settings, for split screen without the fuss. No ads, no tracking, no account.
 - A **Fold animation** tile in Quick Settings turns it on and off.
 
 **Split: Side Home and app pairs**
-- **Side Home** is a home screen for half the screen. With any app open, swipe down Quick Settings and tap
-  **Side Home**: your app moves over and Side Home opens beside it. Pick an app there and the two sit side by side.
-- In a split, each half gets its own Side Home, and each remembers its app: tap **Back** on the side you want to
-  keep, and pick a new app on the other. On the home screen the tile opens **Duo Home**, Side Home in both halves,
-  to build a split from nothing.
+- **Side Home** is a home screen for half the screen. In a split, a small bar sits under each half: swipe one up
+  and just that half goes to Side Home, while the other stays as it is. Pick an app there and it opens in that
+  half; **Back** brings the old app back. A tap on a bar goes to the app as usual.
+- With one app open, swipe down Quick Settings and tap **Side Home**: your app moves over and Side Home opens
+  beside it. In a split, the tile gives each half its own Side Home, each remembering its app. On the home screen
+  it opens **Duo Home**, Side Home in both halves, to build a split from nothing.
 - From Side Home, go **Back**, make the other app **Full screen**, or **Swap** sides.
-- The Quick Settings tile is the one way to open Side Home: nothing else on screen, no handles, no gestures to
-  learn or trigger by accident.
+- Don't want the bars? Turn off **Bars under each half** in the Split tab; the tile still works.
 - **App pairs:** save the apps you use together, then open both in split screen with one tap: from the Split tab,
   from Foldate's icon (touch and hold it) or from the pair's own icon on your home screen.
 - Tips for One UI's own split screen, including the gestures that are off on new phones and **Multi window for all
@@ -86,8 +86,8 @@ colour. The **Flow** tab has the rest: a different look for folding, colours, ti
 
 | Step | Where it takes you | Why |
 |---|---|---|
-| Turn on **Foldate split screen** | Accessibility settings (on Galaxy phones, under **Installed apps**) | Side Home needs to see which app is open and where, and to place itself beside it |
-| Add the **Side Home** tile | Android's "Add tile" prompt | The tile is how you open Side Home |
+| Turn on **Foldate split screen** | Accessibility settings (on Galaxy phones, under **Installed apps**) | Side Home needs to see which app is open and where, to draw the bars under a split, and to place itself |
+| Add the **Side Home** tile | Android's "Add tile" prompt | The tile opens Side Home beside a single app (the bars under a split need nothing more) |
 
 **Android's extra step for downloaded apps.** Android keeps the **Foldate split screen** switch greyed out for
 any app installed from a download rather than an app store, to stop malware from tricking people into turning on
@@ -144,8 +144,9 @@ After you restart the phone, open Shizuku and tap **Start** again. Until you do,
 - Foldate collects nothing and has no analytics or account. Its only internet use is checking GitHub for updates.
   See [PRIVACY.md](PRIVACY.md).
 - **Side Home's accessibility service** reads where windows are and which app each belongs to, never what's in
-  them. It doesn't type, log or send anything. It listens only while the Side Home tile is in Quick Settings, and
-  acts only when you tap the tile.
+  them. It doesn't type, log or send anything. It listens only while the bars are on or the Side Home tile is in
+  Quick Settings, passes a tap on a bar on to the app under it, and acts only when you swipe up a bar or tap the
+  tile.
 - For Early wake, Foldate runs the phone's screen-state command (`cmd device_state print-state`, `state <id>` and
   `state reset`). It only ever resets a request it made itself, remembers its request so it can clean up after a
   crash, and the phone cancels the request when you close it.
@@ -168,17 +169,18 @@ while the hinge moves. The Shizuku helper reads a filtered log, which costs very
 **Why does Side Home need an accessibility service?** Android doesn't tell apps which app is open or where the
 halves of a split are, and doesn't let them put a screen beside another app. Foldate's accessibility service,
 **Foldate split screen**, reads only where windows are, which app each belongs to and the split divider's controls
-(for Full screen and Swap), and places Side Home the way you would by dragging an app from the taskbar. While the
-Side Home tile isn't in Quick Settings, it receives nothing at all. Android shows its standard "full control"
-warning for every accessibility service.
+(for Full screen and Swap), draws the bars under a split, and places Side Home the way you would by dragging an
+app from the taskbar. With the bars off and the Side Home tile out of Quick Settings, it receives nothing at all.
+Android shows its standard "full control" warning for every accessibility service.
 
 **What do the other permissions do?** Notifications (optional) show that the animation is on, with a Turn off
 button, and tell you when an update is out. "Run in the background" (optional, from **Keep it running**) stops
 battery saving from closing Foldate, which would stop the animation. Internet is only for update checks.
 
-**Side Home doesn't open.** Open the **Split** tab: it shows what's left to set up, step by step. Foldate split screen must be
-on in Accessibility settings, and the Side Home tile added. Use the tile on the inner screen, with the phone unlocked. If Foldate says it
-couldn't open Side Home, tap the tile again. Some apps don't support split screen: turn on **Settings > Advanced
+**Side Home doesn't open.** Open the **Split** tab: it shows what's left to set up, step by step. Foldate split
+screen must be on in Accessibility settings; for the bars, **Bars under each half** must be on, and for the tile,
+the tile added. Use the inner screen, with the phone unlocked. If Foldate says it couldn't open Side Home, try
+again. Some apps don't support split screen: turn on **Settings > Advanced
 features > Labs > Multi window for all apps**.
 
 **A pair opens one app full screen.** That app doesn't support split screen. Turn on **Multi window for all apps**

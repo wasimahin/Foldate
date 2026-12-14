@@ -2,10 +2,10 @@
 <resources>
     <string name="app_name">Foldate</string>
     <string name="split_access_label">Foldate split screen</string>
-    <string name="split_access_summary">Lets the Side Home tile in Quick Settings open Side Home beside the app you\'re using.</string>
-    <string name="split_access_description">Side Home is a home screen for half the screen. Tap Side Home in Quick Settings and it opens beside the app you\'re using; that app moves over to the other half.
+    <string name="split_access_summary">Puts a bar under each half of a split to swipe up for Side Home, and lets the Side Home tile in Quick Settings open it beside the app you\'re using.</string>
+    <string name="split_access_description">Side Home is a home screen for half the screen. In a split, swipe up the bar under one half and just that half goes to Side Home. Or tap Side Home in Quick Settings and it opens beside the app you\'re using; that app moves over to the other half.
 
-To do that, this service reads where each window is, which app it belongs to (its package name) and the controls on the split\'s divider. It doesn\'t read what apps show, never types, and sends nothing anywhere. It acts only when you tap the tile, or use Side Home\'s Full screen and Swap, which work the split\'s divider for you.
+To do that, this service reads where each window is, which app it belongs to (its package name) and the controls on the split\'s divider. It doesn\'t read what apps show, never types, and sends nothing anywhere. It draws the bars, passes a tap on a bar on to the app under it, and acts only when you swipe up a bar, tap the tile, or use Side Home\'s Full screen and Swap, which work the split\'s divider for you.
 
-While the Side Home tile isn\'t in Quick Settings, it receives nothing at all.</string>
+With the bars off (in Foldate\'s Split tab) and the Side Home tile out of Quick Settings, it receives nothing at all.</string>
 </resources>

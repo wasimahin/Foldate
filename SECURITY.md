@@ -30,9 +30,11 @@ limits: it refuses any other log filter or command. Anything that lets it do mor
 **Foldate split screen** (`app/src/main/java/app/foldate/split/SplitAccess.kt`, configured in
 `app/src/main/res/xml/split_access.xml`) is optional and only:
 
-- listens for window changes, and only while the Side Home tile is in Quick Settings;
+- listens for window changes, and only while the bars are on (Split tab) or the Side Home tile is in Quick Settings;
 - reads where windows are, which app each belongs to, and the split divider's controls (for Full screen and Swap);
-- when you tap the Side Home tile, plays the drag that places Side Home, or taps the divider's control you chose.
+- draws a bar under each half of a split, and passes a tap on a bar on to the app under it, at the same spot;
+- when you swipe up a bar or tap the Side Home tile, plays the drag that places Side Home, or taps the divider's
+  control you chose.
 
 It doesn't read what apps show, never types, and sends nothing anywhere. Anything else is a security bug.
 

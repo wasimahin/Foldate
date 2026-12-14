@@ -91,6 +91,7 @@ import app.foldate.ui.RowDivider
 import app.foldate.ui.Section
 import app.foldate.ui.SettingRow
 import app.foldate.ui.StatusPill
+import app.foldate.ui.SwitchRow
 import app.foldate.ui.theme.brandBrush
 import kotlin.math.min
 
@@ -205,8 +206,8 @@ private fun SideHomeCard() {
 private fun SideHomeText() {
     Text("Side Home", style = MaterialTheme.typography.titleLarge, color = Color.White)
     Text(
-        "A home screen for half the screen. Tap Side Home in Quick Settings: the app you're using moves over and Side " +
-            "Home opens beside it. Pick an app there and the two sit side by side.",
+        "A home screen for half the screen. In a split, swipe up the bar under one half and just that half goes to " +
+            "Side Home. Or tap Side Home in Quick Settings: the app you're using moves over and Side Home opens beside it.",
         style = MaterialTheme.typography.bodyMedium,
         color = Color.White.copy(alpha = 0.82f),
     )
@@ -379,7 +380,7 @@ private fun phase(t: Float, from: Float, to: Float) = ((t - from) / (to - from))
 
 private fun ease(x: Float) = x * x * (3f - 2f * x)
 
-/** Side Home's setup, once (Foldate's accessibility service), and its one way in: the Side Home tile. */
+/** Side Home's setup, once (Foldate's accessibility service), and its ways in: the bars under a split, and the tile. */
 @Composable
 private fun SideHomeSection(sideHome: SideHomeSettings) {
     val context = LocalContext.current
@@ -411,9 +412,17 @@ private fun SideHomeSection(sideHome: SideHomeSettings) {
 
     Section(
         title = "Open Side Home",
-        footer = "In a split, each half gets its own Side Home: tap Back on the side you want to keep, and pick an " +
-            "app on the other. On the home screen, the tile opens Side Home in both halves.",
+        footer = "With the tile in a split, each half gets its own Side Home: tap Back on the side you want to keep, " +
+            "and pick an app on the other. On the home screen, the tile opens Side Home in both halves.",
     ) {
+        SwitchRow(
+            "Bars under each half",
+            checked = settings.bars,
+            subtitle = "In a split, swipe up the bar under one half and just that half goes to Side Home. A tap on a " +
+                "bar goes to the app as usual.",
+            icon = FoldIcons.Split,
+        ) { sideHome.setBars(it) }
+        RowDivider()
         SettingRow(
             "Side Home tile",
             subtitle = "Swipe down from the top of the screen and tap Side Home. It opens beside the app you're using.",

@@ -21,7 +21,7 @@ came from Foldate). Turn it off in **About > Check automatically**.
 | Notifications (optional) | Shows that the fold animation is on, with a Turn off button, and tells you when an update is out. Foldate asks once |
 | Run in the background (optional) | Stops battery saving from closing Foldate and its animation. Only if you tap **Keep it running** |
 | App list (launchable apps only) | Side Home shows your apps, and the Split tab lets you pick apps to pair |
-| Accessibility service, "Foldate split screen" (optional) | For Side Home's Quick Settings tile: reads where windows are, which app each belongs to (its package name) and the split divider's controls, and plays the drag or tap that places Side Home or works the divider, only when you tap the tile. It doesn't read what apps show and never types. While the tile isn't in Quick Settings, it receives nothing. Only if you turn it on in Accessibility settings |
+| Accessibility service, "Foldate split screen" (optional) | For Side Home: reads where windows are, which app each belongs to (its package name) and the split divider's controls; draws a bar under each half of a split and passes a tap on a bar on to the app under it; and plays the drag or tap that places Side Home or works the divider, only when you swipe up a bar or tap the tile. It doesn't read what apps show and never types. With the bars off and the tile out of Quick Settings, it receives nothing. Only if you turn it on in Accessibility settings |
 | Shizuku (optional) | Reads the fold lines of the system log and switches screens early. Nothing else. Only if you install Shizuku and allow Foldate |
 
 ## Data on your phone

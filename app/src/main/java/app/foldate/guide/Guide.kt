@@ -258,8 +258,8 @@ private fun Welcome() {
         RowDivider(64.dp)
         SettingRow(
             "Side Home",
-            subtitle = "A home screen for half the screen. One tap in Quick Settings puts it beside the app you're " +
-                "using, so any app gets a partner.",
+            subtitle = "A home screen for half the screen. In a split, swipe up the bar under one half to change just " +
+                "that half; one tap in Quick Settings puts it beside any app.",
             icon = FoldIcons.SideHome,
         )
         RowDivider(64.dp)
@@ -383,8 +383,9 @@ private fun SideHomeStep(sideHome: SideHomeSettings) {
     StepHeader(
         FoldIcons.SideHome,
         "Side Home",
-        "A home screen for half the screen. With any app open, tap Side Home in Quick Settings: your app moves over " +
-            "and Side Home opens beside it. Pick an app there and the two sit side by side.",
+        "A home screen for half the screen. In a split, swipe up the bar under one half and just that half goes to " +
+            "Side Home; pick an app there and it opens in that half. With one app open, tap Side Home in Quick " +
+            "Settings: your app moves over and Side Home opens beside it.",
     )
     Box(
         Modifier
@@ -428,9 +429,9 @@ private fun SideHomeStep(sideHome: SideHomeSettings) {
         Task(
             3,
             "Try it",
-            "Open any app, swipe down from the top of the screen, and tap Side Home. In a split, each half gets its " +
-                "own Side Home: tap Back on the side you want to keep, and pick an app on the other. On the home " +
-                "screen it opens Side Home in both halves.",
+            "In a split, swipe up the small bar under either half. With one app open, swipe down from the top of the " +
+                "screen and tap Side Home; in a split the tile gives each half its own Side Home, and on the home " +
+                "screen it opens Side Home in both halves. Back in Side Home brings the app that was there back.",
             done = false,
         )
     }
@@ -481,7 +482,7 @@ private fun DoneStep(container: AppContainer) {
         RowDivider(64.dp)
         SettingRow(
             "Side Home",
-            subtitle = if (sideHomeReady) "Tap Side Home in Quick Settings" else "Finish setting it up in the Split tab",
+            subtitle = if (sideHomeReady) "Swipe up a bar under a split, or tap Side Home in Quick Settings" else "Finish setting it up in the Split tab",
             icon = FoldIcons.SideHome,
         ) {
             StatusPill(if (sideHomeReady) "Ready" else "Not yet", if (sideHomeReady) c.tertiary else c.outline)

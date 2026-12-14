@@ -5,6 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0-beta.3] - 2026-12-14
+
+### Added
+- **Bars under each half of a split, back.** In a split, a small bar sits under each half, just above the system's
+  own swipe area: swipe one up and just that half goes to Side Home, while the other half stays as it is. A panel
+  rises with your finger, with a tick where letting go opens Side Home; let go lower and nothing happens. A tap on
+  a bar goes on to the app under it. Bars hide over a single app, under Side Home itself, and while the shade,
+  Recents or the keyboard is up. On by default; **Bars under each half** in the Split tab turns them off.
+
 ## [0.5.0-beta.2] - 2026-12-13
 
 ### Added
@@ -166,7 +175,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - First test build: Fit tab (which apps fill the inner screen) and the Hinge probe.
 
-[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.2...HEAD
+[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.3...HEAD
+[0.5.0-beta.3]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.3
 [0.5.0-beta.2]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.2
 [0.5.0-beta.1]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.1
 [0.4.0-beta.4]: https://github.com/wasimahin/Foldate/releases/tag/v0.4.0-beta.4

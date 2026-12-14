@@ -50,15 +50,16 @@ import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
 /**
- * What the Side Home tile needs. Turned on in Android's Accessibility settings, this service:
+ * What Side Home needs. Turned on in Android's Accessibility settings, this service:
  *
  * - reads which app is on screen, or where a split's halves are, from the window list (window positions and the
  *   package name each belongs to; never what's in them);
- * - when you tap the Side Home tile, puts Side Home beside that app ([SideHop], or by dropping it there like an app
- *   dragged from the taskbar);
+ * - draws a bar under each half of a split ([SideBars]) and passes a tap on a bar on to the app beneath;
+ * - when you swipe up a bar, or tap the Side Home tile, puts Side Home into that half or beside that app
+ *   ([SideHop], or by dropping it there like an app dragged from the taskbar);
  * - and works the divider's own controls for Side Home's "Full screen" and "Swap".
  *
- * It does nothing else. While the tile isn't in Quick Settings, the system sends it nothing at all.
+ * It does nothing else. With the bars off and the tile out of Quick Settings, the system sends it nothing at all.
  */
 class SplitAccess : AccessibilityService() {
     private val container by lazy { (application as FoldateApp).container }
@@ -71,6 +72,7 @@ class SplitAccess : AccessibilityService() {
     /** Until then (uptime ms), the screen is changing because of the tile, so there's no need to look. */
     @Volatile private var quietUntil = 0L
     private var scope: CoroutineScope? = null
+    private var bars: SideBars? = null
     private var hopMisses = 0
     @Volatile private var homes: Set<String> = setOf(SYSTEM_UI)
     @Volatile private var homesAt = 0L
@@ -86,14 +88,15 @@ class SplitAccess : AccessibilityService() {
         instance = WeakReference(this)
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = s
+        bars = SideBars(this, { pane, split -> open(pane, split) }, ::passTap)
         s.launch {
             container.sideHome.state.collect {
-                listen(it.tile)
+                listen(it.watching)
                 schedule(0)
             }
         }
-        // Side Home's app list, ready before the first tap.
-        s.launch { container.sideHome.state.map { it.tile }.distinctUntilChanged().filter { it }.collect { container.launchables.all() } }
+        // Side Home's app list, ready before the first swipe or tap.
+        s.launch { container.sideHome.state.map { it.watching }.distinctUntilChanged().filter { it }.collect { container.launchables.all() } }
         // The home screen and Recents are never "an app" to put Side Home beside.
         background.post { homes = homeApps() }
         _connected.value = true
@@ -102,7 +105,7 @@ class SplitAccess : AccessibilityService() {
         SetupReturn.serviceConnected(this)
     }
 
-    /** While the tile isn't in Quick Settings, the system sends this nothing at all. */
+    /** With the bars off and the tile out of Quick Settings, the system sends this nothing at all. */
     private fun listen(on: Boolean) {
         val info = serviceInfo ?: return
         val types = if (on) AccessibilityEvent.TYPE_WINDOWS_CHANGED else 0
@@ -134,6 +137,8 @@ class SplitAccess : AccessibilityService() {
         background.removeCallbacksAndMessages(null)
         scope?.cancel()
         scope = null
+        bars?.detach()
+        bars = null
         removeDropSource()
         scene = null
         _connected.value = false
@@ -154,9 +159,12 @@ class SplitAccess : AccessibilityService() {
     private fun refresh() {
         if (SystemClock.uptimeMillis() < quietUntil) return schedule(0)
         background.removeCallbacks(readNow)
-        val now = if (container.sideHome.state.value.tile) read() else null
+        val settings = container.sideHome.state.value
+        val now = if (settings.watching) read() else null
         main.post {
             if (scope == null) return@post
+            // Bars under the halves of a split; none while the shade, Recents or the keyboard is up.
+            bars?.show(if (settings.bars && now?.covered == false) now.split else null)
             // What the tile acts on: what was on screen before the shade came down over it.
             val was = scene
             if (now == null) scene = null else if (!now.covered) scene = now.split ?: now.single
@@ -323,6 +331,12 @@ class SplitAccess : AccessibilityService() {
                 }
             }
         }, PLACE_POLL_MS)
+    }
+
+    /** A tap on a bar, passed on to the app under it. */
+    private fun passTap(x: Float, y: Float): Boolean {
+        val tap = GestureDescription.StrokeDescription(android.graphics.Path().apply { moveTo(x, y) }, 0, TAP_MS)
+        return dispatchGesture(GestureDescription.Builder().addStroke(tap).build(), null, null)
     }
 
     /** Says so, rather than leaving a tap on the tile with nothing to show for it. */
