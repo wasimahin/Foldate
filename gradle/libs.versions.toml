@@ -8,7 +8,7 @@ lifecycle = "2.11.0"
 junit = "4.13.2"
 hiddenApiBypass = "6.2"
 shizuku = "13.1.5"
-orgJson = "20240303"
+orgJson = "20260814"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
