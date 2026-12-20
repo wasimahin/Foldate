@@ -6,9 +6,11 @@
 [![Latest release](https://img.shields.io/github/v/release/wasimahin/Foldate?include_prereleases&sort=semver)](https://github.com/wasimahin/Foldate/releases)
 [![Licence: GPL v3](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 
+![Foldate, a free companion app for the Galaxy Z Fold 8, shown on a Fold in split screen with a map on the left and a music player on the right](docs/images/hero.png)
+
 Foldate is a free, open-source Android app for the Fold 8. It covers the jump between the cover screen and the inner
-screen with an animation that follows the hinge, and puts a home screen beside any app with one tap in Quick
-Settings, for split screen without the fuss. No ads, no tracking, no account.
+screen with an animation that follows the hinge, lets you change just one half of a split screen with Side Home,
+and opens the apps you use together with one tap. No ads, no tracking, no account.
 
 > Foldate is an independent project. It isn't made, endorsed or supported by Samsung. Galaxy and Galaxy Z Fold are
 > trademarks of Samsung Electronics.
@@ -20,6 +22,9 @@ Settings, for split screen without the fuss. No ads, no tracking, no account.
 ## What it does
 
 **Flow: fold and unfold animation**
+
+![Normally the inner screen stays dark as you unfold, then the app jumps in. With Foldate, glass panels cover the screen and part as the hinge opens from 30 to 180 degrees.](docs/images/flow.png)
+
 - When you open or close the phone, an animation covers the moment the screens switch and follows your hand.
   Folding covers the inner screen and clears on the cover screen.
 - Eight animations (Doors, Stretch, Curtain, Iris, Blinds, Seam light, Focus and Fade), or **make your own** from
@@ -30,19 +35,29 @@ Settings, for split screen without the fuss. No ads, no tracking, no account.
 - The screen keeps its rotation during the animation and for a moment after.
 - A **Fold animation** tile in Quick Settings turns it on and off.
 
+![The eight animations: Doors, Stretch, Curtain, Iris, Blinds, Seam light, Focus and Fade](docs/images/styles.png)
+
 **Split: Side Home and app pairs**
+
+![Side Home in three steps: swipe up the bar under one half of a split, tap an app in Side Home, and it opens in that half while the other app stays put](docs/images/side-home.png)
+
 - **Side Home** is a home screen for half the screen. In a split, a small bar sits under each half: swipe one up
   and just that half goes to Side Home, while the other stays as it is. Pick an app there and it opens in that
   half; **Back** brings the old app back. A tap on a bar goes to the app as usual.
 - With one app open, swipe down Quick Settings and tap **Side Home**: your app moves over and Side Home opens
   beside it. In a split, the tile gives each half its own Side Home, each remembering its app. On the home screen
   it opens **Duo Home**, Side Home in both halves, to build a split from nothing.
+
+  ![Side Home from Quick Settings in three steps: tap the Side Home tile, your app moves over and Side Home opens beside it, then tap an app to fill that half](docs/images/side-home-tile.png)
+
 - From Side Home, go **Back**, make the other app **Full screen**, or **Swap** sides.
 - Don't want the bars? Turn off **Bars under each half** in the Split tab; the tile still works.
 - **App pairs:** save the apps you use together, then open both in split screen with one tap: from the Split tab,
   from Foldate's icon (touch and hold it) or from the pair's own icon on your home screen.
 - Tips for One UI's own split screen, including the gestures that are off on new phones and **Multi window for all
   apps** for apps that refuse split screen.
+
+![App pairs: tap a pair's icon on your home screen and both apps open in split screen](docs/images/app-pairs.png)
 
 **A guide for the first run.** Foldate opens with a short guide that explains each feature and walks you through
 every setting it needs, one tap at a time, with a tick as each is done. Skip any step; open the guide again from
