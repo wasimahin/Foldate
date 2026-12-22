@@ -16,6 +16,10 @@ class ReleasesTest {
         assertTrue(Releases.compare("1.0.0-beta.10", "1.0.0-beta.2") > 0)
         assertTrue(Releases.compare("1.0.0-beta.1", "1.0.0-alpha.9") > 0)
         assertTrue(Releases.compare("0.4.0-lab", "0.4.0") < 0)
+        // A small release after a beta, and the beta after that.
+        assertTrue(Releases.compare("0.5.0-beta.5.1", "0.5.0-beta.4") > 0)
+        assertTrue(Releases.compare("0.5.0-beta.5.1", "0.5.0-beta.5") > 0)
+        assertTrue(Releases.compare("0.5.0-beta.6", "0.5.0-beta.5.1") > 0)
         assertEquals(0, Releases.compare("v1.2.3", "1.2.3+build.7"))
         assertEquals(0, Releases.compare("1.2", "1.2.0"))
     }

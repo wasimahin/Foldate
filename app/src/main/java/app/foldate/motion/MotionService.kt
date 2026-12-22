@@ -139,6 +139,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
             try {
                 overlay = VeilOverlay(
                     this,
+                    crease = (application as FoldateApp).container.motion.crease,
                     onInner = { inner ->
                         Log.i(TAG, "animation window is on the ${if (inner) "inner" else "cover"} screen")
                         session.onInner(inner, now())
@@ -179,7 +180,8 @@ class MotionService : Service(), Choreographer.FrameCallback {
         }
 
         useLink(desired())
-        // Foldate mostly works without being opened, so look for updates from here too: a check a day at most.
+        // Foldate mostly works without being opened, so look for updates from here too. The wait stands still while the
+        // phone sleeps, so it's short; the updater keeps the time and asks GitHub about twice a day.
         scope.launch {
             val updater = (application as FoldateApp).container.updater
             while (true) {
@@ -635,7 +637,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
         private const val ACTION_STOP = "app.foldate.motion.STOP"
         private const val SHIZUKU_START_MS = 6_000L
         private const val UPDATE_CHECK_DELAY_MS = 60_000L
-        private const val UPDATE_CHECK_EVERY_MS = 6 * 60 * 60_000L
+        private const val UPDATE_CHECK_EVERY_MS = 30 * 60_000L
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, MotionService::class.java))

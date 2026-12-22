@@ -144,7 +144,7 @@ fun SideHomeScreen(
             Spacer(Modifier.height(10.dp))
             val search = @Composable { SearchBar(query, onChange = { query = it }, onGo = { shown.firstOrNull()?.let(onOpen) }) }
             if (layout.search == SidePlace.TOP) search()
-            Actions(previous, other, canSwap, canFullScreen, icons, onBack, onFullOther, onSwap)
+            Actions(previous, other, byPkg[other]?.label, canSwap, canFullScreen, icons, onBack, onFullOther, onSwap)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (layout.arrange == SideArrange.LIST) AppList(shown, layout, icons, revealed, onOpen) else AppGrid(shown, layout, icons, revealed, onOpen)
                 if (all != null && shown.isEmpty()) {
@@ -207,11 +207,15 @@ private fun SearchBar(query: String, onChange: (String) -> Unit, onGo: () -> Uni
     }
 }
 
-/** Back to the app that was here, give the other app the whole screen, or swap sides. */
+/**
+ * Back to the app that was here, swap sides, or give the other app the whole screen. That last one closes Side Home, so
+ * it says which app fills the screen and stands apart on the right: on the left, alone, it was taken for a way home.
+ */
 @Composable
 private fun Actions(
     previous: String?,
     other: String?,
+    otherName: String?,
     canSwap: Boolean,
     canFullScreen: Boolean,
     icons: IconCache,
@@ -222,13 +226,19 @@ private fun Actions(
     if (previous == null && !canFullScreen && !canSwap) return
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (previous != null) Chip("Back", leadingApp = previous, icon = FoldIcons.Back, icons = icons, onClick = onBack)
-        if (canFullScreen && other != null) Chip("Full screen", leadingApp = other, icon = FoldIcons.Expand, icons = icons, onClick = onFullOther)
-        if (canSwap) Chip("Swap", leadingApp = null, icon = FoldIcons.Swap, icons = icons, onClick = onSwap)
+        // With Back there too, it's short, so the other app's name still fits.
+        if (canSwap) Chip(if (previous == null) "Swap sides" else "Swap", leadingApp = null, icon = FoldIcons.Swap, icons = icons, onClick = onSwap)
+        // A long name gives way, never the words after it.
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            if (canFullScreen && other != null) {
+                Chip(" full screen", leadingApp = other, icon = FoldIcons.Expand, icons = icons, name = otherName ?: "Other app", onClick = onFullOther)
+            }
+        }
     }
 }
 
 @Composable
-private fun Chip(text: String, leadingApp: String?, icon: ImageVector, icons: IconCache, onClick: () -> Unit) {
+private fun Chip(text: String, leadingApp: String?, icon: ImageVector, icons: IconCache, name: String? = null, onClick: () -> Unit) {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.6f, stiffness = 700f), label = "chip")
     Row(
@@ -252,7 +262,15 @@ private fun Chip(text: String, leadingApp: String?, icon: ImageVector, icons: Ic
     ) {
         Icon(icon, null, tint = Ink, modifier = Modifier.size(16.dp))
         if (leadingApp != null) AppIcon(leadingApp, icons, 20.dp)
-        Text(text, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Row(Modifier.weight(1f, fill = false)) {
+            if (name != null) {
+                Text(
+                    name, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            Text(text, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+        }
     }
 }
 

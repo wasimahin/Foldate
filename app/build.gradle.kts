@@ -24,8 +24,8 @@ android {
         applicationId = "app.foldate"
         minSdk = 34
         targetSdk = 37
-        versionCode = 13
-        versionName = "0.5.0-beta.4"
+        versionCode = 14
+        versionName = "0.5.0-beta.5.1"
         buildConfigField("boolean", "BRIDGE", "false")
         buildConfigField("String", "UPDATE_REPO", "\"wasimahin/Foldate\"")
     }
@@ -80,6 +80,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.window)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)

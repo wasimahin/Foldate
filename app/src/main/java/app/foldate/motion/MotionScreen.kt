@@ -62,6 +62,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -133,6 +135,7 @@ import app.foldate.ui.StatusPill
 import app.foldate.ui.SwitchRow
 import app.foldate.ui.theme.brandBrush
 import kotlin.math.cos
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -149,6 +152,26 @@ fun FlowTab(hub: MotionHub, wide: Boolean) {
 fun MotionScreen(hub: MotionHub, wide: Boolean, header: @Composable () -> Unit) {
     val settings by hub.settings.settings.collectAsStateWithLifecycle()
     val update: ((MotionSettings) -> MotionSettings) -> Unit = { hub.settings.update(it) }
+    OnThisPhone(hub) {
+        MotionPages(hub, wide, settings, update, header)
+    }
+}
+
+/** Previews inside are drawn in the shape of this phone's inner screen. */
+@Composable
+private fun OnThisPhone(hub: MotionHub, content: @Composable () -> Unit) {
+    val screen by hub.crease.screen.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalInnerScreen provides screen, content = content)
+}
+
+@Composable
+private fun MotionPages(
+    hub: MotionHub,
+    wide: Boolean,
+    settings: MotionSettings,
+    update: ((MotionSettings) -> MotionSettings) -> Unit,
+    header: @Composable () -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (wide && maxWidth >= 700.dp) {
             Row(Modifier.fillMaxSize()) {
@@ -254,11 +277,12 @@ private fun PreviewScreen(rig: PreviewRig, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val look = PreviewFreeze.look ?: rig.look
     val palette = remember(look) { look.palette(context) }
+    val screen = LocalInnerScreen.current
     Box(
         modifier
-            .widthIn(max = 460.dp)
+            .widthIn(max = screen.previewWidth(460.dp))
             .fillMaxWidth()
-            .aspectRatio(INNER_ASPECT)
+            .aspectRatio(screen.aspect)
             .clip(RoundedCornerShape(14.dp))
             .background(Color.Black),
     ) {
@@ -271,8 +295,7 @@ private fun PreviewScreen(rig: PreviewRig, modifier: Modifier = Modifier) {
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .width(1.dp)
-                    .fillMaxHeight()
+                    .then(if (screen.upright) Modifier.width(1.dp).fillMaxHeight() else Modifier.height(1.dp).fillMaxWidth())
                     .background(Color.White.copy(alpha = 0.08f)),
             )
         } else {
@@ -313,10 +336,11 @@ private fun VeiledScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
-        val vertical = if (inner) w >= h else h > w
+        // The phone as it's normally held; on the cover screen, the hinge is along one of the long edges.
+        val vertical = if (inner) LocalInnerScreen.current.upright else h > w
         // A small copy of the real screen, so details sized in dp (edges, rims, bezels) shrink with it.
         // [detail] draws them larger, for pictures too small to show them at true size.
-        val scale = density.density * w / (if (inner) REAL_INNER_WIDTH else REAL_COVER_WIDTH) * detail
+        val scale = density.density * w / (if (inner) LocalInnerScreen.current.width.toFloat() else REAL_COVER_WIDTH) * detail
         // Blur only if the live animation will get it too, so the preview never promises more than the phone does.
         val blurWorks = rememberWindowBlur()
         val painter = remember(scale) { VeilPainter(scale) }
@@ -395,11 +419,12 @@ private fun LoopPreview(look: VeilLook, modifier: Modifier = Modifier) {
     val x = ((t - 0.15f) / 0.5f).coerceIn(0f, 1f)
     val progress = x * x * (3f - 2f * x)
     val speed = if (x in 0.001f..0.999f) 6f * x * (1f - x) / (0.5f * LOOP_MS / 1000f) else 0f
+    val screen = LocalInnerScreen.current
     Box(
         modifier
-            .widthIn(max = 360.dp)
+            .widthIn(max = screen.previewWidth(360.dp))
             .fillMaxWidth()
-            .aspectRatio(INNER_ASPECT)
+            .aspectRatio(screen.aspect)
             .clip(RoundedCornerShape(12.dp))
             .background(Color.Black),
     ) {
@@ -564,7 +589,17 @@ private fun LookEditor(
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Hint("${custom?.shape?.blurb ?: look.style.blurb}.")
         if (custom == null && look.style.sweeps) {
-            Segmented(SweepFrom.entries, look.from, { it.label }) { onChange(look.copy(from = it)) }
+            EditorChoice("Direction", SweepFrom.entries, look.from, { it.label }) { onChange(look.copy(from = it)) }
+        }
+        if (custom == null && look.style.turns) {
+            EditorChoice("Direction", OpenWay.entries, look.way, { it.label }) { onChange(look.copy(way = it)) }
+            Hint(
+                when (look.way) {
+                    OpenWay.FOLD -> "Opens away from the crease, whichever way you hold the phone. If that looks turned on yours, pick another."
+                    OpenWay.SIDEWAYS -> "Always opens to the left and right of the screen."
+                    OpenWay.UPRIGHT -> "Always opens to the top and bottom of the screen."
+                },
+            )
         }
         if (custom != null && draft == null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -931,6 +966,19 @@ private fun CustomEditor(
         Hint(c.shape.blurb)
         if (c.shape.hasAxis) EditorChoice("Direction", RevealAxis.entries, c.axis, { it.label }) { c = c.copy(axis = it) }
         if (c.shape.hasFrom) EditorChoice("Starts", RevealFrom.entries, c.from, { it.label }) { c = c.copy(from = it) }
+        if (c.shape.hasAngle) {
+            Text(
+                "Angle: " + if (c.angle == 0) "straight" else "${abs(c.angle)}° ${if (c.angle > 0) "right" else "left"}",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Slider(
+                value = c.angle.toFloat(),
+                onValueChange = { c = c.copy(angle = (it / ANGLE_STEP).roundToInt() * ANGLE_STEP) },
+                valueRange = -CustomAnimation.MAX_ANGLE.toFloat()..CustomAnimation.MAX_ANGLE.toFloat(),
+                steps = 2 * CustomAnimation.MAX_ANGLE / ANGLE_STEP - 1,
+                modifier = Modifier.semantics { contentDescription = "Angle" },
+            )
+        }
         if (c.shape.hasCount) {
             Text("Slats: ${c.count}", style = MaterialTheme.typography.labelLarge)
             Slider(
@@ -1176,11 +1224,15 @@ internal fun GuideLookPicker(hub: MotionHub) {
     val settings by hub.settings.settings.collectAsStateWithLifecycle()
     val look = settings.unfold
     val setLook: (VeilLook) -> Unit = { l -> hub.settings.update { it.copy(unfold = l) } }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoopPreview(look) }
-    Section(title = "Animation") {
-        Spacer(Modifier.height(12.dp))
-        StyleGrid(look, settings.customs, setLook, onNew = null)
-        Spacer(Modifier.height(12.dp))
+    OnThisPhone(hub) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoopPreview(look) }
+            Section(title = "Animation") {
+                Spacer(Modifier.height(12.dp))
+                StyleGrid(look, settings.customs, setLook, onNew = null)
+                Spacer(Modifier.height(12.dp))
+            }
+        }
     }
     MaterialSection(look, setLook)
     Section {
@@ -1310,12 +1362,19 @@ private fun ActivitySection(hub: MotionHub) {
 
 private val HUES = listOf(0f, 60f, 120f, 180f, 240f, 300f, 359.9f).map { Color.hsv(it, 1f, 1f) }
 
-/** The Fold 8's inner screen, 2448 × 1848. */
-private const val INNER_ASPECT = 2448f / 1848f
+/** This phone's inner screen, so previews have its shape. */
+private val LocalInnerScreen = compositionLocalOf { InnerScreen() }
 
-/** The Fold 8's screens' widths in pixels, as shown in the preview (inner landscape, cover upright). */
-private const val REAL_INNER_WIDTH = 2448f
+private val InnerScreen.aspect get() = width.toFloat() / height
+
+/** As wide as [most] on a wide screen like the Fold 8's; a taller one is narrower, so it takes about as much room. */
+private fun InnerScreen.previewWidth(most: Dp): Dp = minOf(most, most * 0.8f * aspect)
+
+/** The Fold 8's cover screen's width in pixels, held upright. */
 private const val REAL_COVER_WIDTH = 1248f
+
+/** Degrees between the angle slider's stops. */
+private const val ANGLE_STEP = 5
 
 private const val LOOP_MS = 2600
 private const val TILE_ASPECT = 1.2f

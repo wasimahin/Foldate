@@ -61,13 +61,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import app.foldate.motion.CoverTab
 import app.foldate.motion.CustomAnimation
 import app.foldate.motion.EdgeColor
 import app.foldate.motion.FlowTab
 import app.foldate.motion.Frost
+import app.foldate.motion.OpenWay
 import app.foldate.motion.PreviewFreeze
 import app.foldate.motion.SweepFrom
 import app.foldate.motion.VeilColor
@@ -105,6 +108,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             FoldateTheme { FoldateRoot(container, askedFor.value) { askedFor.value = null } }
         }
+        // Which way the crease runs, for the animation: only a window on the inner screen can tell.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { container.motion.crease.watch(this@MainActivity) }
+        }
         // Keeps Foldate's icon shortcuts (your pairs) current; Android allows that freely while it's open.
         if (savedInstanceState == null) {
             lifecycleScope.launch(Dispatchers.IO) {
@@ -124,7 +131,7 @@ class MainActivity : ComponentActivity() {
     private fun showUpdate(intent: Intent?) {
         if (intent?.action != Updater.ACTION_SHOW) return
         val updater = (application as FoldateApp).container.updater
-        lifecycleScope.launch { updater.showFromNotification() }
+        updater.showFromNotification()
     }
 
     companion object {
@@ -150,7 +157,7 @@ class MainActivity : ComponentActivity() {
             debugOverlay?.detach()
             debugOverlay = null
             if (intent.getBooleanExtra("overlay", false)) {
-                val ov = VeilOverlay(applicationContext, {}, {})
+                val ov = VeilOverlay(applicationContext, (application as FoldateApp).container.motion.crease, {}, {})
                 ov.attach()
                 debugOverlay = ov
                 window.decorView.postDelayed({
@@ -170,6 +177,7 @@ class MainActivity : ComponentActivity() {
                 color = runCatching { VeilColor.valueOf(intent.getStringExtra("color")!!) }.getOrDefault(VeilColor.BLACK),
                 edge = EdgeColor.decode(intent.getStringExtra("edge")) ?: EdgeColor.Clear,
                 from = runCatching { SweepFrom.valueOf(intent.getStringExtra("from")!!) }.getOrDefault(SweepFrom.LEFT),
+                way = runCatching { OpenWay.valueOf(intent.getStringExtra("way")!!) }.getOrDefault(OpenWay.FOLD),
                 custom = intent.getStringExtra("custom")?.let { CustomAnimation.decode(it) },
             )
         }

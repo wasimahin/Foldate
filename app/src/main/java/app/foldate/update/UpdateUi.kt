@@ -49,16 +49,17 @@ import app.foldate.ui.StatusPill
 import app.foldate.ui.SwitchRow
 import kotlinx.coroutines.launch
 
-/** Checks for an update when the app opens and shows the prompt. Put once at the top of the app. */
+/** Checks for an update whenever the app comes to the front, and shows the prompt. Put once at the top of the app. */
 @Composable
 fun UpdatePrompt(updater: Updater) {
     val state by updater.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { updater.checkOnLaunch() }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { updater.resumeInstall() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        updater.resumeInstall()
+        updater.checkOnOpen()
+    }
 
     when (val s = state) {
-        is UpdateState.Available -> AlertDialog(
+        is UpdateState.Available -> if (s.ask) AlertDialog(
             onDismissRequest = { updater.later() },
             title = { Text("Update available: ${s.release.version}") },
             text = {
@@ -73,7 +74,7 @@ fun UpdatePrompt(updater: Updater) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { scope.launch { updater.download(s.release) } }) { Text("Update") } },
+            confirmButton = { TextButton(onClick = { updater.download(s.release) }) { Text("Update") } },
             dismissButton = {
                 Row {
                     TextButton(onClick = { updater.skip(s.release) }) { Text("Skip this version") }
@@ -109,7 +110,19 @@ fun UpdatePrompt(updater: Updater) {
             onDismissRequest = { updater.later() },
             title = { Text("Update") },
             text = { Text(s.message) },
-            confirmButton = { TextButton(onClick = { updater.later() }) { Text("OK") } },
+            confirmButton = {
+                val again = s.release
+                if (again == null) {
+                    TextButton(onClick = { updater.later() }) { Text("OK") }
+                } else {
+                    TextButton(onClick = { updater.download(again) }) { Text("Try again") }
+                }
+            },
+            dismissButton = if (s.release != null) {
+                { TextButton(onClick = { updater.later() }) { Text("Close") } }
+            } else {
+                null
+            },
         )
         // About shows these where you asked.
         UpdateState.Idle, UpdateState.Checking, is UpdateState.UpToDate -> Unit
@@ -122,7 +135,8 @@ fun AboutScreen(updater: Updater, onGuide: () -> Unit) {
     val context = LocalContext.current
     val prefs by updater.settings.collectAsStateWithLifecycle()
     val state by updater.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+    var notices by remember { mutableStateOf(updater.canNotify) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { notices = updater.canNotify }
     val repo = "https://github.com/${BuildConfig.UPDATE_REPO.ifEmpty { "wasimahin/Foldate" }}"
     fun open(url: String) = runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -164,14 +178,23 @@ fun AboutScreen(updater: Updater, onGuide: () -> Unit) {
                 SettingRow("This build doesn't update itself", subtitle = "Test builds are updated from the computer that made them.", icon = FoldIcons.Download)
                 return@Section
             }
-            UpdateStatusRow(updater, state) { scope.launch { updater.check(manual = true) } }
+            UpdateStatusRow(updater, state) { updater.checkNow() }
             RowDivider(66.dp)
             SwitchRow(
                 "Check automatically",
                 prefs.autoCheck,
-                subtitle = "When you open Foldate, and once a day while the animation is on",
+                subtitle = "When you open Foldate, and about twice a day in the background",
                 icon = FoldIcons.Refresh,
             ) { on -> updater.setPrefs { it.copy(autoCheck = on) } }
+            if (prefs.autoCheck && !notices) {
+                RowDivider(66.dp)
+                SettingRow(
+                    "Update notices are off",
+                    subtitle = "Allow Foldate's notifications to hear about an update without opening it",
+                    icon = FoldIcons.Info,
+                    iconTint = MaterialTheme.colorScheme.tertiary,
+                ) { FilledTonalButton(onClick = { updater.openNotificationSettings() }) { Text("Allow") } }
+            }
             RowDivider(66.dp)
             SwitchRow(
                 "Include betas",
@@ -208,7 +231,6 @@ fun AboutScreen(updater: Updater, onGuide: () -> Unit) {
 /** Where updates stand, and the one thing to do about it. */
 @Composable
 private fun UpdateStatusRow(updater: Updater, state: UpdateState, onCheck: () -> Unit) {
-    val scope = rememberCoroutineScope()
     val c = MaterialTheme.colorScheme
     val last = updater.lastChecked
     val lastText = if (last > 0) "Last checked ${DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}" else "Not checked yet"
@@ -219,7 +241,7 @@ private fun UpdateStatusRow(updater: Updater, state: UpdateState, onCheck: () ->
             icon = FoldIcons.Download,
             iconTint = c.tertiary,
         ) {
-            Button(onClick = { scope.launch { updater.download(state.release) } }) { Text("Update") }
+            Button(onClick = { updater.download(state.release) }) { Text("Update") }
         }
         is UpdateState.Downloading -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Downloading ${state.release.version}", style = MaterialTheme.typography.bodyLarge)
@@ -266,9 +288,22 @@ private fun LicenceDialog(asset: String, onClose: () -> Unit) {
     )
 }
 
+/** The lines of [markdown] with those wrapped only to fit a file's width joined up again. */
+private fun unwrapped(markdown: String): List<String> {
+    val out = ArrayList<String>()
+    for (line in markdown.lines()) {
+        val t = line.trim()
+        val last = out.lastOrNull().orEmpty()
+        // A gap, a heading or a new item starts afresh; so does whatever follows a gap or a heading.
+        val fresh = t.isEmpty() || t.startsWith("#") || t.startsWith("- ") || last.isEmpty() || last.startsWith("#")
+        if (fresh) out += t else out[out.lastIndex] = "$last $t"
+    }
+    return out
+}
+
 /** A release's notes, written in Markdown for GitHub, as plain text for the prompt. */
 internal fun plainNotes(markdown: String, max: Int = 1_500): String {
-    val text = markdown.lines().joinToString("\n") { line ->
+    val text = unwrapped(markdown).joinToString("\n") { line ->
         val t = line.trimEnd()
         when {
             t.startsWith("### ") -> t.removePrefix("### ").uppercase()

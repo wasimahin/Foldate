@@ -48,6 +48,7 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass
  */
 class VeilOverlay(
     context: Context,
+    private val crease: Crease,
     private val onInner: (Boolean) -> Unit,
     private val onTouch: () -> Unit,
 ) {
@@ -157,9 +158,10 @@ class VeilOverlay(
         v.look = look
         v.palette = palette
         v.screenRadius = v.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
+        v.vertical = vertical()
         val g = if (frame.visible && screenW > 0) {
             Reveal.geometry(
-                look, screenW.toFloat(), screenH.toFloat(), frame.progress, vertical(), frame.speed, density, v.screenRadius,
+                look, screenW.toFloat(), screenH.toFloat(), frame.progress, v.vertical, frame.speed, density, v.screenRadius,
             )
         } else {
             null
@@ -209,7 +211,12 @@ class VeilOverlay(
         return route != BlurRoute.NONE
     }
 
-    private fun vertical() = if (inner) screenW >= screenH else screenH > screenW
+    /**
+     * Which way the crease runs on this screen just now. The cover screen has none: there it's the edge the hinge is
+     * on, one of its long ones.
+     */
+    private fun vertical() =
+        if (inner) crease.screen.value.creaseUpright(windowContext.display.rotation) else screenH > screenW
 
     private fun setVisible(v: View, params: LayoutParams, visible: Boolean) {
         val alpha = if (visible) 1f else 0f
@@ -228,6 +235,7 @@ class VeilOverlay(
         var geometry: RevealGeometry? = null
         var blurOn = false
         var speed = 0f
+        var vertical = true
         var dim = 0f
         var screenRadius = 0f
 
@@ -250,7 +258,7 @@ class VeilOverlay(
             val h = height.toFloat()
             val g = geometry
             if (g != null && blurOn) synced?.draw(canvas)
-            painter.draw(canvas, w, h, progress, look, palette, vertical(), speed, g, blurOn, screenRadius)
+            painter.draw(canvas, w, h, progress, look, palette, vertical, speed, g, blurOn, screenRadius)
             if (dim > 0f) canvas.drawColor(Color.argb((dim * 255).roundToInt().coerceIn(0, 255), 0, 0, 0))
         }
     }

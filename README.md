@@ -29,7 +29,8 @@ no account.
 - When you open or close the phone, an animation covers the moment the screens switch and follows your hand.
   Folding covers the inner screen and clears on the cover screen.
 - Eight animations (Doors, Stretch, Curtain, Iris, Blinds, Seam light, Focus and Fade), or **make your own** from
-  a shape, direction, edges and pace.
+  a shape, direction, angle, edges and pace.
+- **Pick the direction:** with the fold, side to side, or up and down.
 - **Liquid glass** works with any of them: clear glass over your app that bends the light at its thick edges, like
   water in a glass. A **Frost** slider runs from clear to frosted; pick a tint and a colourless or coloured edge.
 - Choose the colour, edge colour, feel, and when it's fully revealed. A live preview replays real folds.
@@ -62,7 +63,8 @@ no account.
 
   ![Side Home from Quick Settings in three steps: tap the Side Home tile, your app moves over and Side Home opens beside it, then tap an app to fill that half](docs/images/side-home-tile.png)
 
-- From Side Home, go **Back**, make the other app **Full screen**, or **Swap** sides.
+- From Side Home, go **Back** to the app that was there, **Swap sides**, or close Side Home and give the other app the
+  full screen.
 - **Make Side Home yours:** a grid or a list, icon size, icons in a row, where the search bar goes and what's in the
   dock. Show all your apps, hide some, or show only your picks in your own order. Put your own picture or colour
   behind it, and save layouts to switch between.
@@ -122,7 +124,9 @@ colour. The **Flow** tab has the rest: a different look for folding, colours, ti
 | Turn on **Foldate split screen** | Accessibility settings (on Galaxy phones, under **Installed apps**) | Side Home needs to see which app is open and where, to draw the bars under a split, and to place itself |
 | Add the **Side Home** tile | Android's "Add tile" prompt | The tile opens Side Home beside a single app (the bars under a split need nothing more) |
 
-**Android's extra step for downloaded apps.** Android keeps the **Foldate split screen** switch greyed out for
+### Stuck on "App was denied access"?
+
+That message is expected, and it doesn't mean anything is wrong with your phone or with Foldate. Android keeps the **Foldate split screen** switch greyed out for
 any app installed from a download rather than an app store, to stop malware from tricking people into turning on
 accessibility. No app can skip this, so Foldate walks you through it, opening each screen for you:
 
@@ -131,17 +135,25 @@ accessibility. No app can skip this, so Foldate walks you through it, opening ea
    option appears only after step 1.)
 3. Tap **Foldate split screen** again, turn it on, and tap **Allow**. Foldate comes back by itself.
 
-You do this once. You can also move the Side Home tile to the front of Quick Settings, so it's always in reach.
+You do this once. If the switch is still grey after step 2, do step 1 again: the option in step 2 only works after
+Android has shown its message. If your phone has Android's **Advanced Protection** on, it may not allow this at all;
+everything except Side Home still works.
+
+You can also move the Side Home tile to the front of Quick Settings, so it's always in reach.
 
 **4. The Shizuku boost (optional).** See [below](#the-shizuku-boost-optional).
 
 ## Updates
 
 Foldate updates itself from this project's [releases](https://github.com/wasimahin/Foldate/releases). It looks for
-a new version when you open it and, while the animation is on, once a day in the background, with a notification
-when one is out. Tap **Update**: Foldate downloads it, checks it against GitHub's checksum and hands it to
-Android's installer, which asks you to confirm. Android only installs an update signed with the same key as the
-copy you have, so updates can only come from this project. Turn checking off, or opt out of betas, in **About**.
+a new version when you open it and about twice a day in the background, with a notification when one is out. Tap
+**Update**: Foldate downloads it, checks it against GitHub's checksum and hands it to Android's installer, which may ask
+you to confirm. Android only installs an update signed with the same key as the copy you have, so updates can only come
+from this project. Turn checking off, or opt out of betas, in **About**.
+
+**On 0.5.0-beta.4 or earlier and no update showing?** Those versions could miss one for days. Open
+**About > Check now**, or download the latest release from the page above and install it over the old one. Your settings
+stay.
 
 ## The Shizuku boost (optional)
 
@@ -194,8 +206,19 @@ After you restart the phone, open Shizuku and tap **Start** again. Until you do,
 
 ## FAQ
 
-**Does it work on other foldables?** It's built and tested on the Fold 8. The animation and Side Home may work on
-other recent Samsung foldables, but hinge timings differ. Reports are welcome.
+**Will it work on my phone?** Foldate needs Android 14 or later and a foldable with a big inner screen.
+
+| Phone | Status |
+|---|---|
+| Galaxy Z Fold 8 | Built and tested on it |
+| Galaxy Z Fold 8 Ultra, Z Fold 7 | Used by testers. Animations opened the wrong way up to 0.5.0-beta.4; tell us how it looks since |
+| Older Galaxy Z Folds, and foldables from other makers | Not tested. Some things may not work, such as both screens lit |
+| Flip phones | Not supported |
+
+Tried it on another phone? [Tell us how it went](https://github.com/wasimahin/Foldate/issues/new/choose).
+
+**The animation opens the wrong way.** Under **Flow > Animation**, choose a **Direction**: with the fold, side to side, or
+up and down. Please also report it with your model, since Foldate should get this right by itself.
 
 **Does it drain the battery?** No-setup mode listens to events Android already sends, and the animation only draws
 while the hinge moves. The Shizuku helper reads a filtered log, which costs very little. The always-on cover screen

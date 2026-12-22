@@ -13,6 +13,12 @@ class PlainNotesTest {
     }
 
     @Test
+    fun joinsLinesWrappedToFitTheFile() {
+        val md = "Fixes for what\ntesters reported.\n\n### Fixed\n- **Doors** opened the wrong\n  way.\n- Another.\n\n### Added\nMore."
+        assertEquals("Fixes for what testers reported.\n\nFIXED\n• Doors opened the wrong way.\n• Another.\n\nADDED\nMore.", plainNotes(md))
+    }
+
+    @Test
     fun cutsLongNotesAtAWord() {
         val out = plainNotes("word ".repeat(1_000), max = 30)
         assertTrue(out.endsWith("…"))

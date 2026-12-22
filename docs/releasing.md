@@ -66,7 +66,7 @@ Tags with a hyphen (`v0.5.0-beta.1`) are published as pre-releases, which the ap
 
 ## How people get it
 
-- Foldate looks for updates when it's opened and, while the animation is on, once a day in the background. When a
+- Foldate looks for updates when it's opened or comes back to the front, and about twice a day in the background. When a
   newer release is out it shows a notification (once per version), and the update prompt when the app opens.
 - **Update** downloads the APK from the release, checks it against the SHA-256 GitHub records for it, and hands it to
   Android's installer. The first time, Android asks to let Foldate install apps.

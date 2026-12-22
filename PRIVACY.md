@@ -6,8 +6,8 @@ your phone.
 ## Network
 
 Foldate's only network use is checking for updates: it asks `api.github.com` for this project's release list and,
-if you choose to update, downloads the APK from GitHub. It checks when you open Foldate and, while the animation is
-on, at most once a day in the background. GitHub sees the request like any web request (your IP address and that it
+if you choose to update, downloads the APK from GitHub. It checks when you open Foldate and about twice a day in the
+background. GitHub sees the request like any web request (your IP address and that it
 came from Foldate). Turn it off in **About > Check automatically**.
 
 ## Permissions
@@ -17,7 +17,8 @@ came from Foldate). Turn it off in **About > Check automatically**.
 | Display over other apps | Draws the fold and unfold animation over the app you're using |
 | Foreground service | Keeps following the hinge while you use other apps |
 | Internet | Update checks and downloads from GitHub, nothing else |
-| Install apps | Installs an update you've chosen; Android asks you to confirm each one |
+| See whether you're online | Lets the background update check wait until there's a connection |
+| Install apps | Installs an update you've chosen by tapping **Update**. Android asks you to confirm the first one, and may let later ones through without asking again |
 | Notifications (optional) | Shows that the fold animation is on, with a Turn off button, and tells you when an update is out. Foldate asks once |
 | Run in the background (optional) | Stops battery saving from closing Foldate and its animation. Only if you tap **Keep it running** |
 | App list (launchable apps only) | Side Home shows your apps, and the Split tab lets you pick apps to pair |
@@ -53,5 +54,5 @@ camera is in use; it can't see what the camera sees.
 
 Settings, your Side Home layouts, your app pairs and the apps you've opened from Side Home (for its dock) are stored in
 Foldate's own storage. Foldate never sends them anywhere. Android's own backup (to your Google account, or to a new
-phone when you move over) includes Foldate's settings, layouts and pairs, as it does for other apps' settings, if you
-have backup turned on. Uninstalling Foldate deletes them from the phone.
+phone when you move over) includes all of this, the apps you've opened from Side Home among it, as it does for other
+apps' settings, if you have backup turned on. Uninstalling Foldate deletes them from the phone.

@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.RuntimeShader
 import android.util.Log
+import androidx.core.graphics.withSave
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -82,6 +83,9 @@ class LiquidGlass(private val density: Float) {
             radii[i * 4] = p.tl; radii[i * 4 + 1] = p.tr; radii[i * 4 + 2] = p.br; radii[i * 4 + 3] = p.bl
         }
         s.setFloatUniform("uSize", w, h)
+        val tilt = g.tilt
+        s.setFloatUniform("uTurn", tilt?.cos ?: 1f, tilt?.sin ?: 0f)
+        s.setFloatUniform("uFrame", tilt?.w ?: w, tilt?.h ?: h)
         s.setFloatUniform("uCount", count.toFloat())
         s.setFloatUniform("uRect", rects)
         s.setFloatUniform("uRad", radii)
@@ -132,15 +136,23 @@ class LiquidGlass(private val density: Float) {
         paint.color = Color.argb(alpha.toInt().coerceIn(0, 255), Color.red(tint), Color.green(tint), Color.blue(tint))
         path.reset()
         val hole = g.hole
+        val tilt = g.tilt
         if (hole != null) {
             path.fillType = Path.FillType.EVEN_ODD
-            path.addRect(0f, 0f, w, h, Path.Direction.CW)
+            path.addRect(0f, 0f, tilt?.w ?: w, tilt?.h ?: h, Path.Direction.CW)
             addRound(hole)
         } else {
             path.fillType = Path.FillType.WINDING
             g.pieces.forEach { addRound(it) }
         }
-        c.drawPath(path, paint)
+        c.withSave {
+            if (tilt != null) {
+                translate(w / 2f, h / 2f)
+                rotate(tilt.degrees)
+                translate(-tilt.w / 2f, -tilt.h / 2f)
+            }
+            drawPath(path, paint)
+        }
     }
 
     private fun addRound(r: RRect) {
@@ -167,6 +179,8 @@ class LiquidGlass(private val density: Float) {
 
         private const val AGSL = """
 uniform float2 uSize;
+uniform float2 uTurn;
+uniform float2 uFrame;
 uniform float uCount;
 uniform float4 uRect[24];
 uniform float4 uRad[24];
@@ -208,6 +222,10 @@ float4 rrect(float2 p, float4 rect, float4 rad) {
 }
 
 half4 main(float2 p) {
+    // The shapes are laid out on a frame that may be turned about the middle of the screen: this point on it.
+    // (Straight, it's the same point.)
+    float2 o = p - uSize * 0.5;
+    float2 f = float2(uTurn.x * o.x + uTurn.y * o.y, uTurn.x * o.y - uTurn.y * o.x) + uFrame * 0.5;
     // How deep into the glass this point is (negative outside it), the edge's outward normal, and how thick the
     // glass is here (a thin slat can't have a full bezel).
     float depth = -100000.0;
@@ -215,16 +233,18 @@ half4 main(float2 p) {
     float thick = 100000.0;
     for (int i = 0; i < 24; i++) {
         if (float(i) < uCount) {
-            float4 g = rrect(p, uRect[i], uRad[i]);
+            float4 g = rrect(f, uRect[i], uRad[i]);
             if (-g.x > depth) { depth = -g.x; n = g.yz; thick = g.w; }
         }
     }
     // No pieces: the cover is the whole screen but the hole, or, with no hole either, nothing at all.
     if (uCount < 0.5) { depth = uHole > 0.5 ? 100000.0 : -100000.0; }
     if (uHole > 0.5) {
-        float4 g = rrect(p, uHoleRect, uHoleRad);
+        float4 g = rrect(f, uHoleRect, uHoleRad);
         if (g.x < depth) { depth = g.x; n = -g.yz; thick = 100000.0; }
     }
+    // The normal as it points on the screen, which is where the light is.
+    n = float2(uTurn.x * n.x - uTurn.y * n.y, uTurn.y * n.x + uTurn.x * n.y);
     // (Pieces run on past the screen wherever they shouldn't show an edge, so every edge here is the glass's.)
     float cov = uSoft > 0.5 ? smoothstep(0.0, uSoft, depth) : clamp(depth + 0.5, 0.0, 1.0);
     float inside = max(depth, 0.0);

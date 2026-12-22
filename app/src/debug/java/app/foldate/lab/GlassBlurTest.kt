@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Choreographer
+import app.foldate.motion.Crease
 import app.foldate.motion.BlurRoute
 import app.foldate.motion.VeilFrame
 import app.foldate.motion.VeilLook
@@ -35,7 +36,7 @@ class GlassBlurTest(context: Context) {
             onDone("Foldate needs Display over other apps for this test.")
             return
         }
-        val ov = VeilOverlay(app, {}, { main.post { finish() } })
+        val ov = VeilOverlay(app, Crease(app), {}, { main.post { finish() } })
         ov.forcedRoute = route
         try {
             ov.attach()

@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Back up and transfer only settings (the learned inner-screen shape and, later, preferences).
-     Add the reports database here when it exists. -->
+<!-- Back up and transfer only settings, and not what's true of one phone only: its screen's shape, how far the
+     accessibility setup got, and a screen switch under way. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="sharedpref" path="." />
+        <exclude domain="sharedpref" path="crease.xml" />
+        <exclude domain="sharedpref" path="access_setup.xml" />
+        <exclude domain="sharedpref" path="state_switch.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="." />
+        <exclude domain="sharedpref" path="crease.xml" />
+        <exclude domain="sharedpref" path="access_setup.xml" />
+        <exclude domain="sharedpref" path="state_switch.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -33,6 +33,7 @@ data class LiveStatus(
 /** Shared between the Motion screen and [MotionService]. Lives in the AppContainer. */
 class MotionHub(private val context: Context, val boost: Boost) {
     val settings = MotionSettingsStore(context)
+    val crease = Crease(context)
 
     private val _status = MutableStateFlow(LiveStatus())
     val status: StateFlow<LiveStatus> = _status.asStateFlow()

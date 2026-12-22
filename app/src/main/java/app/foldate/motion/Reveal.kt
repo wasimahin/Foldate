@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.foldate.motion
 
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -25,6 +26,9 @@ enum class RevealShape(val label: String, val blurb: String) {
     val hasFrom get() = this == SLIDE
     val hasCount get() = this == SLATS
     val canSoften get() = this == SPLIT || this == SLIDE || this == CIRCLE
+
+    /** A circle looks the same at any angle, and a fade has no edges to tilt. */
+    val hasAngle get() = hasAxis || hasFrom
 }
 
 /** Which way a split, stretch, slats or band runs. */
@@ -70,13 +74,17 @@ data class CustomAnimation(
     val pace: RevealPace = RevealPace.EVEN,
     /** Feathered edges instead of crisp ones. */
     val soft: Boolean = false,
+    /** How far it's tilted from [axis] or [from], in degrees clockwise. Together they reach every direction. */
+    val angle: Int = 0,
 ) {
     fun encode(): String = listOf(
         id, name.replace(Regex("[;\\n\\r]"), " ").trim(), shape.name, axis.name, from.name,
         count.coerceIn(MIN_SLATS, MAX_SLATS).toString(), pace.name, if (soft) "1" else "0",
+        angle.coerceIn(-MAX_ANGLE, MAX_ANGLE).toString(),
     ).joinToString(";")
 
     companion object {
+        const val MAX_ANGLE = 45
         const val MIN_SLATS = 3
         const val MAX_SLATS = 20
 
@@ -92,6 +100,8 @@ data class CustomAnimation(
                 count = (f[5].toIntOrNull() ?: 8).coerceIn(MIN_SLATS, MAX_SLATS),
                 pace = enumOr(f[6], RevealPace.EVEN),
                 soft = f[7] == "1",
+                // Not there before 0.5.0-beta.5.1.
+                angle = (f.getOrNull(8)?.toIntOrNull() ?: 0).coerceIn(-MAX_ANGLE, MAX_ANGLE),
             )
         }
 
@@ -139,6 +149,8 @@ data class BlurRegion(val rect: RRect, val strength: Float, val edge: Boolean = 
  *
  * Every edge of a piece is one of the glass's edges and catches the light, so pieces run on past the screen
  * wherever they shouldn't show one; only the whole-screen glass of Focus and Fade has its rim at the screen's edge.
+ *
+ * With a [tilt], [pieces] and [hole] are laid out on that tilted frame instead. [blur] is always in screen pixels.
  */
 class RevealGeometry(
     val pieces: List<RRect>,
@@ -147,7 +159,24 @@ class RevealGeometry(
     val presence: Float,
     val blurScale: Float,
     val blur: List<BlurRegion>,
+    val tilt: Tilt? = null,
 )
+
+/**
+ * A frame turned clockwise about the middle of a [screenW] by [screenH] screen, just big enough to hold it. A tilted
+ * animation is laid out on it upright, as on a screen of its own, so every shape works at every angle.
+ */
+class Tilt(degrees: Int, private val screenW: Float, private val screenH: Float) {
+    val degrees = degrees.toFloat()
+    val cos = kotlin.math.cos(Math.toRadians(degrees.toDouble())).toFloat()
+    val sin = kotlin.math.sin(Math.toRadians(degrees.toDouble())).toFloat()
+    val w = screenW * abs(cos) + screenH * abs(sin)
+    val h = screenW * abs(sin) + screenH * abs(cos)
+
+    /** Where a point of the frame is on the screen. */
+    fun screenX(x: Float, y: Float) = (x - w / 2f) * cos - (y - h / 2f) * sin + screenW / 2f
+    fun screenY(x: Float, y: Float) = (x - w / 2f) * sin + (y - h / 2f) * cos + screenH / 2f
+}
 
 /**
  * Every animation, built-in or custom, as a [RevealGeometry], so liquid glass works with all of them: the glass
@@ -201,8 +230,32 @@ object Reveal {
         val energy = energy(speed)
         val fade = 1f - smoothstep(0.86f, 1f, p)
         val custom = look.custom
-        val g = if (custom != null) customGeometry(custom, w, h, p, vertical, energy, dp, screenRadius) else builtIn(look, w, h, p, vertical, energy, dp, screenRadius, fade)
+        if (custom != null && custom.shape.hasAngle && custom.angle != 0) {
+            // Blur comes in upright rectangles, so a slanted edge's is cut into steps. The extra blur real glass has
+            // along its rim ([lensed]) is thinner than those, so a tilted one goes without.
+            val tilt = Tilt(custom.angle, w, h)
+            val upright = when {
+                custom.shape.hasFrom -> custom.from == RevealFrom.LEFT || custom.from == RevealFrom.RIGHT
+                custom.axis == RevealAxis.HINGE -> vertical
+                else -> !vertical
+            }
+            val g = customGeometry(custom, tilt.w, tilt.h, p, vertical, energy, dp, screenRadius, bands = TILTED_BANDS)
+            return RevealGeometry(g.pieces, g.hole, g.soft, g.presence, g.blurScale, tilted(g, tilt, upright, w, h, dp), tilt)
+        }
+        val sideways = opensSideways(look, vertical)
+        val g = if (custom != null) customGeometry(custom, w, h, p, vertical, energy, dp, screenRadius) else builtIn(look, w, h, p, sideways, energy, dp, screenRadius, fade)
         return if (look.glass) lensed(g, w, h, dp) else g
+    }
+
+    /**
+     * Whether [look] opens to the left and right, its edges running top to bottom, on a screen whose crease does or
+     * doesn't ([vertical]). Custom animations have a direction of their own, reckoned from the crease.
+     */
+    fun opensSideways(look: VeilLook, vertical: Boolean): Boolean = when {
+        look.custom != null -> vertical
+        look.way == OpenWay.SIDEWAYS -> true
+        look.way == OpenWay.UPRIGHT -> false
+        else -> vertical
     }
 
     private fun builtIn(
@@ -224,8 +277,8 @@ object Reveal {
             }
             VeilStyle.STRETCH -> stretch(w, h, vertical, p, energy, dp, fade)
             VeilStyle.CURTAIN -> {
-                val shift = w * 1.04f * p
-                slide(w, h, if (look.from == SweepFrom.LEFT) RevealFrom.LEFT else RevealFrom.RIGHT, shift, 0f, 1f)
+                val span = if (look.from.sideways) w else h
+                slide(w, h, look.from.reveal, span * 1.04f * p, 0f, 1f)
             }
             VeilStyle.IRIS -> {
                 val reach = hypot(w, h) / 2f * 1.04f
@@ -257,6 +310,7 @@ object Reveal {
         energy: Float,
         dp: Float,
         screenRadius: Float,
+        bands: Int = SOFT_BANDS,
     ): RevealGeometry {
         val p = c.pace.apply(progress)
         val fade = 1f - smoothstep(0.86f, 1f, progress)
@@ -265,12 +319,12 @@ object Reveal {
         return when (c.shape) {
             RevealShape.SPLIT -> {
                 val across = if (v) w else h
-                split(w, h, v, across / 2f * 1.03f * p, if (c.soft) across * 0.07f else 0f, fade)
+                split(w, h, v, across / 2f * 1.03f * p, if (c.soft) across * 0.07f else 0f, fade, bands)
             }
             RevealShape.SLIDE -> {
                 val span = if (c.from == RevealFrom.LEFT || c.from == RevealFrom.RIGHT) w else h
                 val soft = if (c.soft) span * 0.07f else 0f
-                slide(w, h, c.from, (span + soft) * 1.04f * p, soft, 1f)
+                slide(w, h, c.from, (span + soft) * 1.04f * p, soft, 1f, bands)
             }
             RevealShape.CIRCLE -> {
                 val soft = if (c.soft) 48f * dp else 0f
@@ -280,7 +334,7 @@ object Reveal {
             RevealShape.SLATS -> slats(w, h, v, c.count, p, fade)
             RevealShape.BAND -> {
                 val across = if (v) w else h
-                band(w, h, v, across / 2f * 1.1f * p, across * (0.08f + 0.22f * p), fade)
+                band(w, h, v, across / 2f * 1.1f * p, across * (0.08f + 0.22f * p), fade, bands)
             }
             RevealShape.FADE -> {
                 val k = 1f - p.pow(1.2f)
@@ -292,7 +346,7 @@ object Reveal {
     // ── Shapes ─────────────────────────────────────────────────────────────
 
     /** Two slabs part from the hinge, [open] from it each. */
-    private fun split(w: Float, h: Float, vertical: Boolean, open: Float, soft: Float, fade: Float): RevealGeometry {
+    private fun split(w: Float, h: Float, vertical: Boolean, open: Float, soft: Float, fade: Float, bands: Int = SOFT_BANDS): RevealGeometry {
         val across = if (vertical) w else h
         val along = if (vertical) h else w
         val mid = across / 2f
@@ -303,17 +357,17 @@ object Reveal {
         val blur = ArrayList<BlurRegion>(10)
         if (a > 0.5f) {
             pieces += RRect(-m, -m, a, along + m)
-            blur += softSlab(-m, a, along, soft, leadAtMax = true)
+            blur += softSlab(-m, a, along, soft, leadAtMax = true, bands)
         }
         if (b < across - 0.5f) {
             pieces += RRect(b, -m, across + m, along + m)
-            blur += softSlab(b, across + m, along, soft, leadAtMax = false)
+            blur += softSlab(b, across + m, along, soft, leadAtMax = false, bands)
         }
         return turned(pieces, null, soft, fade, fade, blur, vertical)
     }
 
     /** One slab, uncovering the screen from [from]; its moving edge has travelled [shift]. */
-    private fun slide(w: Float, h: Float, from: RevealFrom, shift: Float, soft: Float, presence: Float): RevealGeometry {
+    private fun slide(w: Float, h: Float, from: RevealFrom, shift: Float, soft: Float, presence: Float, bands: Int = SOFT_BANDS): RevealGeometry {
         val horizontal = from == RevealFrom.LEFT || from == RevealFrom.RIGHT
         val across = if (horizontal) w else h
         val along = if (horizontal) h else w
@@ -325,13 +379,13 @@ object Reveal {
             val edge = shift - soft
             if (edge < across) {
                 pieces += RRect(edge, -m, across + m, along + m)
-                blur += softSlab(edge, across + m, along, soft, leadAtMax = false)
+                blur += softSlab(edge, across + m, along, soft, leadAtMax = false, bands)
             }
         } else {
             val edge = across - shift + soft
             if (edge > 0f) {
                 pieces += RRect(-m, -m, edge, along + m)
-                blur += softSlab(-m, edge, along, soft, leadAtMax = true)
+                blur += softSlab(-m, edge, along, soft, leadAtMax = true, bands)
             }
         }
         return turned(pieces, null, soft, presence, presence, blur, vertical = horizontal)
@@ -385,7 +439,7 @@ object Reveal {
         val pieces = ArrayList<RRect>(count)
         for (i in 0 until count) {
             val center = slat * (i + 0.5f)
-            val d = (kotlin.math.abs(center - mid) / mid).coerceIn(0f, 1f)
+            val d = (abs(center - mid) / mid).coerceIn(0f, 1f)
             val local = (p * (1f + spread) - d * spread).coerceIn(0f, 1f)
             val eased = 1f - (1f - local).pow(2f)
             val half = slat / 2f * (1f - eased) + 0.5f
@@ -397,7 +451,7 @@ object Reveal {
     }
 
     /** A soft clearing [open] either side of the hinge, feathered over [feather]: the blur thins toward it. */
-    private fun band(w: Float, h: Float, vertical: Boolean, open: Float, feather: Float, fade: Float): RevealGeometry {
+    private fun band(w: Float, h: Float, vertical: Boolean, open: Float, feather: Float, fade: Float, bands: Int = SOFT_BANDS): RevealGeometry {
         val across = if (vertical) w else h
         val along = if (vertical) h else w
         val mid = across / 2f
@@ -408,11 +462,11 @@ object Reveal {
         val blur = ArrayList<BlurRegion>(10)
         if (a > 0f) {
             pieces += RRect(-m, -m, a, along + m)
-            blur += softSlab(-m, a, along, feather, leadAtMax = true)
+            blur += softSlab(-m, a, along, feather, leadAtMax = true, bands)
         }
         if (b < across) {
             pieces += RRect(b, -m, across + m, along + m)
-            blur += softSlab(b, across + m, along, feather, leadAtMax = false)
+            blur += softSlab(b, across + m, along, feather, leadAtMax = false, bands)
         }
         return turned(pieces, null, feather, fade, fade, blur, vertical)
     }
@@ -436,19 +490,19 @@ object Reveal {
     // ── Blur regions ───────────────────────────────────────────────────────
 
     /**
-     * Blur for a slab spanning [from, to] across: one region, or with a soft edge, a core and four bands whose
+     * Blur for a slab spanning [from, to] across: one region, or with a soft edge, a core and some [bands] whose
      * blur thins toward the edge (a progressive blur), matching the shader's feathered tint.
      */
-    private fun softSlab(from: Float, to: Float, along: Float, soft: Float, leadAtMax: Boolean): List<BlurRegion> {
+    private fun softSlab(from: Float, to: Float, along: Float, soft: Float, leadAtMax: Boolean, bands: Int): List<BlurRegion> {
         if (to - from < 0.5f) return emptyList()
         if (soft < 1f) return listOf(BlurRegion(RRect(from, 0f, to, along), 1f))
         val out = ArrayList<BlurRegion>(5)
         val core = if (leadAtMax) RRect(from, 0f, to - soft, along) else RRect(from + soft, 0f, to, along)
         if (core.width > 0.5f) out += BlurRegion(core, 1f)
-        val step = soft / SOFT_BANDS
-        for (k in 0 until SOFT_BANDS) {
+        val step = soft / bands
+        for (k in 0 until bands) {
             // Band k counts from the inside out; its blur follows the tint's feather at its middle.
-            val strength = smoothstep(0f, 1f, 1f - (k + 0.5f) / SOFT_BANDS)
+            val strength = smoothstep(0f, 1f, 1f - (k + 0.5f) / bands)
             val lo = if (leadAtMax) to - soft + k * step else from + soft - (k + 1) * step
             val band = RRect(max(lo, from), 0f, min(lo + step, to), along)
             if (band.width > 0.5f && strength > 0.02f) out += BlurRegion(band, strength)
@@ -519,6 +573,109 @@ object Reveal {
         // The square's far corner is outside the circle altogether.
         rect(k, r, k, r)
     }
+
+    /**
+     * A tilted animation's blur, in screen pixels: its regions, or everything but its hole, sliced into thin strips
+     * that follow the slant. Strips run across the edges, so each one's end is a small step, and stay within the
+     * cover: never past a glass edge by more than a step. [upright] says the edges run top to bottom on the frame; a
+     * tilt of up to 45° leaves them nearer to that than to flat, so the strips lie flat, and the other way round.
+     */
+    private fun tilted(g: RevealGeometry, tilt: Tilt, upright: Boolean, w: Float, h: Float, dp: Float): List<BlurRegion> {
+        val along = if (upright) h else w
+        val hole = g.hole
+        val shapes = if (hole != null) 1 else g.blur.size.coerceAtLeast(1)
+        // Steps of about 3 dp, but no more strips than the round openings already use.
+        val wanted = kotlin.math.ceil(along * abs(tilt.sin) / tilt.cos / (3f * dp)).toInt()
+        val n = wanted.coerceIn(1, (if (g.soft > 0.5f) MAX_SOFT_STRIPS else MAX_STRIPS) / shapes / (if (hole != null) 2 else 1))
+        val step = along / n
+        val out = ArrayList<BlurRegion>(n * shapes)
+        val limit = if (upright) w else h
+        fun add(from: Float, to: Float, k: Int, strength: Float) {
+            val a = max(from, 0f)
+            val b = min(to, limit)
+            if (b - a < 0.5f) return
+            val lo = k * step
+            val hi = min((k + 1) * step, along)
+            out += BlurRegion(if (upright) RRect(a, lo, b, hi) else RRect(lo, a, hi, b), strength)
+        }
+        if (hole != null) {
+            val outline = outline(hole, tilt, upright)
+            for (k in 0 until n) {
+                // The hole's farthest reach within the strip, so the blur stays out of it.
+                val span = span(outline, k * step, (k + 1) * step)
+                if (span == null) add(0f, limit, k, 1f) else {
+                    add(0f, span.first, k, 1f)
+                    add(span.second, limit, k, 1f)
+                }
+            }
+            return out
+        }
+        for (region in g.blur) {
+            val r = region.rect
+            // Regions end at the frame's edge; run them on past it, so no strip is lost at the screen's corners.
+            val past = max(tilt.w, tilt.h)
+            val whole = RRect(
+                if (r.l <= 0.5f) r.l - past else r.l, if (r.t <= 0.5f) r.t - past else r.t,
+                if (r.r >= tilt.w - 0.5f) r.r + past else r.r, if (r.b >= tilt.h - 0.5f) r.b + past else r.b,
+            )
+            val outline = outline(whole, tilt, upright)
+            for (k in 0 until n) {
+                // Half-way along the strip, so neighbors with different blur still meet.
+                val at = (k + 0.5f) * step
+                val span = span(outline, at, at) ?: continue
+                add(span.first, span.second, k, region.strength)
+            }
+        }
+        return out
+    }
+
+    /** A rounded rectangle's outline on the screen as points, (across, along) the strips in turn. */
+    private fun outline(r: RRect, tilt: Tilt, upright: Boolean): FloatArray {
+        val points = ArrayList<Float>(CORNER_POINTS * 8)
+        fun corner(cx: Float, cy: Float, radius: Float, from: Double) {
+            val steps = if (radius < 1f) 0 else CORNER_POINTS - 1
+            for (i in 0..steps) {
+                val a = from + if (steps == 0) 0.0 else Math.PI / 2 * i / steps
+                val x = cx + radius * kotlin.math.cos(a).toFloat()
+                val y = cy + radius * kotlin.math.sin(a).toFloat()
+                val sx = tilt.screenX(x, y)
+                val sy = tilt.screenY(x, y)
+                points += if (upright) sx else sy
+                points += if (upright) sy else sx
+            }
+        }
+        corner(r.l + r.tl, r.t + r.tl, r.tl, Math.PI)
+        corner(r.r - r.tr, r.t + r.tr, r.tr, Math.PI * 1.5)
+        corner(r.r - r.br, r.b - r.br, r.br, 0.0)
+        corner(r.l + r.bl, r.b - r.bl, r.bl, Math.PI / 2)
+        return points.toFloatArray()
+    }
+
+    /** How far a convex [outline] reaches across, between [lo] and [hi] along; null where it isn't. */
+    private fun span(outline: FloatArray, lo: Float, hi: Float): Pair<Float, Float>? {
+        var least = Float.MAX_VALUE
+        var most = -Float.MAX_VALUE
+        val n = outline.size / 2
+        for (i in 0 until n) {
+            val j = (i + 1) % n
+            val x0 = outline[i * 2]
+            val y0 = outline[i * 2 + 1]
+            val x1 = outline[j * 2]
+            val y1 = outline[j * 2 + 1]
+            if (max(y0, y1) < lo || min(y0, y1) > hi) continue
+            fun at(y: Float) = if (abs(y1 - y0) < 0.001f) x0 else x0 + (x1 - x0) * ((y - y0) / (y1 - y0)).coerceIn(0f, 1f)
+            val a = if (abs(y1 - y0) < 0.001f) x0 else at(lo)
+            val b = if (abs(y1 - y0) < 0.001f) x1 else at(hi)
+            least = min(least, min(a, b))
+            most = max(most, max(a, b))
+        }
+        return if (least > most) null else least to most
+    }
+
+    /** The most blur strips a tilted animation is cut into: about what a soft round opening takes. */
+    private const val MAX_STRIPS = 150
+    private const val MAX_SOFT_STRIPS = 240
+    private const val CORNER_POINTS = 10
 
     /** How far in from a glass edge real glass would bend the image: the shader's bezel. */
     const val LENS_DP = 26f
@@ -604,6 +761,9 @@ object Reveal {
     }
 
     private const val SOFT_BANDS = 4
+
+    /** Tilted, two: each is cut into strips, and with fewer bands the strips can be finer, which shows more. */
+    private const val TILTED_BANDS = 2
 
     /**
      * A soft circle's blur rings: how far out each starts (as a share of the feather) and how strongly it blurs.

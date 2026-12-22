@@ -18,6 +18,7 @@ class FoldateApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.updater.keepWatch()
     }
 }
 

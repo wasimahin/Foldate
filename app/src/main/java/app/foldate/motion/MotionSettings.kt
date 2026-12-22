@@ -14,15 +14,25 @@ import kotlin.math.pow
 /**
  * The built-in animations: how the screen is uncovered. Each works in any color or as liquid glass ([VeilLook.glass]);
  * the glass changes the material, never the motion. [sweeps] styles move from one side to the other, so they take
- * a direction. [blurs] styles are made of blur, so they blur even when they aren't glass.
+ * a side to start from. [turns] styles open away from a line across the screen, so they take a direction ([OpenWay]).
+ * [blurs] styles are made of blur, so they blur even when they aren't glass.
  */
-enum class VeilStyle(val label: String, val blurb: String, val sweeps: Boolean = false, val blurs: Boolean = false) {
-    DOORS("Doors", "Two panels part from the hinge, like the phone opening"),
-    STRETCH("Stretch", "The screen parts from the middle of the hinge like a drop pulled apart, stretching more the faster you open"),
+enum class VeilStyle(
+    val label: String,
+    val blurb: String,
+    val sweeps: Boolean = false,
+    val blurs: Boolean = false,
+    val turns: Boolean = false,
+) {
+    DOORS("Doors", "Two panels part from the hinge, like the phone opening", turns = true),
+    STRETCH(
+        "Stretch", "The screen parts from the middle of the hinge like a drop pulled apart, stretching more the faster you open",
+        turns = true,
+    ),
     CURTAIN("Curtain", "A panel slides away to one side", sweeps = true),
     IRIS("Iris", "A circle opens from the middle of the screen"),
-    BLINDS("Blinds", "Slats turn open from the hinge outwards, like window blinds"),
-    SEAM("Seam light", "A soft light spreads out from the hinge"),
+    BLINDS("Blinds", "Slats turn open from the hinge outwards, like window blinds", turns = true),
+    SEAM("Seam light", "A soft light spreads out from the hinge", turns = true),
     FOCUS("Focus", "The screen comes into focus as the hinge moves", blurs = true),
     FADE("Fade", "A plain fade, the calmest option"),
     ;
@@ -79,9 +89,22 @@ enum class VeilColor(val label: String) {
     LIGHT("Light"),
 }
 
-enum class SweepFrom(val label: String) {
-    LEFT("From the left"),
-    RIGHT("From the right"),
+enum class SweepFrom(val label: String, val reveal: RevealFrom) {
+    LEFT("From the left", RevealFrom.LEFT),
+    RIGHT("From the right", RevealFrom.RIGHT),
+    TOP("From the top", RevealFrom.TOP),
+    BOTTOM("From the bottom", RevealFrom.BOTTOM),
+    ;
+
+    /** Moves left or right, rather than up or down. */
+    val sideways get() = this == LEFT || this == RIGHT
+}
+
+/** Which way an animation opens: with the phone, or always the same way on the screen, however it's held. */
+enum class OpenWay(val label: String) {
+    FOLD("With the fold"),
+    SIDEWAYS("Side to side"),
+    UPRIGHT("Up and down"),
 }
 
 /** The light along the animation's moving edges. */
@@ -131,6 +154,8 @@ data class VeilLook(
     val color: VeilColor = VeilColor.BLACK,
     val edge: EdgeColor = EdgeColor.Theme,
     val from: SweepFrom = SweepFrom.LEFT,
+    /** For styles that [VeilStyle.turns]. */
+    val way: OpenWay = OpenWay.FOLD,
     /** Liquid glass instead of a solid color, for whichever animation is chosen. */
     val glass: Boolean = false,
     /** How frosted the glass is, 0 to 1 ([Frost]). */
@@ -343,6 +368,7 @@ class MotionSettingsStore(context: Context) {
         putString("$key.color", look.color.name)
         putString("$key.edge", look.edge.encode())
         putString("$key.from", look.from.name)
+        putString("$key.way", look.way.name)
         putBoolean("$key.glass", look.glass)
         putFloat("$key.frost", look.frost)
         putString("$key.custom", look.custom?.encode())
@@ -366,6 +392,7 @@ class MotionSettingsStore(context: Context) {
             color = enumOr(prefs.getString(colorKey, null), fallback.color),
             edge = EdgeColor.decode(prefs.getString("$key.edge", null)) ?: fallback.edge,
             from = enumOr(prefs.getString("$key.from", null), fallback.from),
+            way = enumOr(prefs.getString("$key.way", null), fallback.way),
             glass = glass,
             frost = when {
                 prefs.contains("$key.frost") -> prefs.getFloat("$key.frost", fallback.frost)

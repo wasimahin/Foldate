@@ -20,11 +20,16 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Update settings, kept on the phone. */
@@ -35,12 +40,27 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data class UpToDate(val message: String) : UpdateState
-    data class Available(val release: Release) : UpdateState
+
+    /** A newer version is out. [ask] brings up the prompt; without it, the dot on About and its Update button remain. */
+    data class Available(val release: Release, val ask: Boolean = true) : UpdateState
     data class Downloading(val release: Release, val progress: Float) : UpdateState
     data class NeedsInstallPermission(val release: Release, val file: File) : UpdateState
     data class Installing(val release: Release) : UpdateState
-    data class Failed(val message: String) : UpdateState
+
+    /** [release] is the update it was about, if there was one, to try again. */
+    data class Failed(val message: String, val release: Release? = null) : UpdateState
 }
+
+/** The update this state is about, if any. */
+internal val UpdateState.release: Release?
+    get() = when (this) {
+        is UpdateState.Available -> release
+        is UpdateState.Downloading -> release
+        is UpdateState.NeedsInstallPermission -> release
+        is UpdateState.Installing -> release
+        is UpdateState.Failed -> release
+        UpdateState.Idle, UpdateState.Checking, is UpdateState.UpToDate -> null
+    }
 
 /**
  * Self-updates from this project's GitHub releases. The only network access Foldate has: it asks
@@ -49,6 +69,14 @@ sealed interface UpdateState {
  */
 class Updater(private val context: Context) {
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+
+    /** Checks and downloads belong to the app, not to a screen, so leaving Foldate mid-way doesn't cut one short. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val checking = Mutex()
+
+    /** When a check last got an answer while Foldate has been running. Starting afresh always looks again. */
+    @Volatile
+    private var answered = 0L
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -67,6 +95,12 @@ class Updater(private val context: Context) {
             putBoolean("beta", next.beta)
             putString("skip", next.skipped)
         }
+        keepWatch()
+    }
+
+    /** Has Android look for updates in the background, if that's wanted. */
+    fun keepWatch() {
+        scope.launch { UpdateJob.keep(context, enabled && _settings.value.autoCheck) }
     }
 
     private fun loadPrefs() = UpdatePrefs(
@@ -75,53 +109,108 @@ class Updater(private val context: Context) {
         skipped = prefs.getString("skip", "").orEmpty(),
     )
 
-    /** On opening the app: checks at most every 30 minutes, and only offers versions not skipped. */
-    suspend fun checkOnLaunch() {
-        if (!enabled || !_settings.value.autoCheck) return
-        val last = prefs.getLong("last", 0)
-        if (System.currentTimeMillis() - last < MIN_GAP_MS && _state.value !is UpdateState.Available) return
-        check(manual = false)
+    /**
+     * On opening Foldate or coming back to it. The animation keeps Foldate running for days, so looking only when it
+     * starts would mean hardly ever.
+     */
+    fun checkOnOpen() {
+        // A failure on screen is there to be read.
+        if (!enabled || !_settings.value.autoCheck || busy() || _state.value is UpdateState.Failed) return
+        if (!UpdateTiming.due(System.currentTimeMillis(), answered, UpdateTiming.OPEN_GAP_MS)) return
+        scope.launch { check(manual = false) }
     }
 
-    suspend fun check(manual: Boolean) {
-        if (!enabled) return
-        _state.value = UpdateState.Checking
+    /** "Check now" in About. */
+    fun checkNow() {
+        scope.launch { check(manual = true) }
+    }
+
+    /** In the middle of an update: a check would take away what's on screen. */
+    private fun busy() = when (_state.value) {
+        is UpdateState.Downloading, is UpdateState.NeedsInstallPermission, is UpdateState.Installing -> true
+        else -> false
+    }
+
+    private suspend fun check(manual: Boolean) = checking.withLock {
+        if (!enabled || busy()) return@withLock
+        val before = _state.value
+        // An update that's already showing stays put while a check runs behind it.
+        val showing = before is UpdateState.Available
+        if (!showing) _state.value = UpdateState.Checking
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 val json = get("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases?per_page=20")
                 Releases.pickUpdate(json, installed, _settings.value.beta)
             }
         }
-        prefs.edit { putLong("last", System.currentTimeMillis()) }
+        val now = System.currentTimeMillis()
+        if (result.isSuccess) {
+            answered = now
+            prefs.edit { putLong("last", now) }
+        }
+        // Something was tapped meanwhile (Update, say): that goes first.
+        if (_state.value != if (showing) before else UpdateState.Checking) return@withLock
         _state.value = result.fold(
             onSuccess = { r ->
                 when {
                     r == null -> if (manual) UpdateState.UpToDate("Foldate $installed is the newest version.") else UpdateState.Idle
-                    !manual && r.version == _settings.value.skipped -> UpdateState.Idle
-                    else -> UpdateState.Available(r)
+                    manual -> UpdateState.Available(r)
+                    r.version == _settings.value.skipped -> UpdateState.Idle
+                    else -> UpdateState.Available(r, ask = asks(r, now) || before.asksAbout(r))
                 }
             },
-            onFailure = { if (manual) UpdateState.Failed("Couldn't reach GitHub: ${it.message}") else UpdateState.Idle },
+            onFailure = {
+                when {
+                    manual -> UpdateState.Failed("Couldn't reach GitHub: ${it.message}")
+                    showing -> before
+                    else -> UpdateState.Idle
+                }
+            },
         )
     }
 
+    /** The prompt for [r] is up already, from its notification, say: a check behind it leaves it there. */
+    private fun UpdateState.asksAbout(r: Release) = this is UpdateState.Available && ask && release.version == r.version
+
+    private fun asks(r: Release, now: Long) =
+        UpdateTiming.asks(r.version, prefs.getString("later", null), prefs.getLong("laterAt", 0), now)
+
     /**
-     * From the background, while the animation runs: at most once a day, ask GitHub, and if there's an update, say so
-     * once with a notification. Foldate mostly works without being opened, so this is how most people hear of one.
+     * From the background ([UpdateJob], and the animation's service while it runs): about twice a day, ask GitHub, and
+     * if there's an update, say so once with a notification. Foldate mostly works without being opened, so this is how
+     * most people hear of one.
      */
     suspend fun checkInBackground() {
-        if (!enabled || !_settings.value.autoCheck) return
-        if (System.currentTimeMillis() - lastChecked < BACKGROUND_GAP_MS) return
-        if (_state.value != UpdateState.Idle) return
+        if (!enabled || !_settings.value.autoCheck || busy()) return
+        if (!UpdateTiming.due(System.currentTimeMillis(), lastChecked, UpdateTiming.BACKGROUND_GAP_MS)) return
         check(manual = false)
         val release = (_state.value as? UpdateState.Available)?.release ?: return
         if (prefs.getString("notified", null) == release.version) return
         if (notifyAvailable(release)) prefs.edit { putString("notified", release.version) }
     }
 
-    /** Opened from the update notification: show the update even if the last check was moments ago. */
-    suspend fun showFromNotification() {
-        if (_state.value !is UpdateState.Available) check(manual = false)
+    /** Opened from the update notification: show the update, even one put off, or if the last check was moments ago. */
+    fun showFromNotification() {
+        val s = _state.value
+        if (s is UpdateState.Available) _state.value = s.copy(ask = true) else if (!busy()) checkNow()
+    }
+
+    /** Whether Foldate may show the update notification: allowed for the app, and its Updates category left on. */
+    val canNotify: Boolean
+        get() {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+            return nm.areNotificationsEnabled() &&
+                nm.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+        }
+
+    fun openNotificationSettings() {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
     }
 
     /** Whether the notification went out (not if notifications are off for Foldate). */
@@ -150,11 +239,15 @@ class Updater(private val context: Context) {
         return true
     }
 
-    /** When Foldate last asked GitHub for updates (0 if never). */
+    /** When GitHub last answered (0 if never). */
     val lastChecked: Long get() = prefs.getLong("last", 0)
 
+    /** Closes the prompt. The update stays in About, and asks again tomorrow. */
     fun later() {
-        _state.value = UpdateState.Idle
+        val s = _state.value
+        val release = s.release
+        if (s is UpdateState.Available) prefs.edit { putString("later", s.release.version).putLong("laterAt", System.currentTimeMillis()) }
+        _state.value = if (release != null) UpdateState.Available(release, ask = false) else UpdateState.Idle
     }
 
     fun skip(release: Release) {
@@ -162,8 +255,13 @@ class Updater(private val context: Context) {
         _state.value = UpdateState.Idle
     }
 
-    suspend fun download(release: Release) {
+    fun download(release: Release) {
+        if (busy()) return
         _state.value = UpdateState.Downloading(release, 0f)
+        scope.launch { fetch(release) }
+    }
+
+    private suspend fun fetch(release: Release) {
         val file = withContext(Dispatchers.IO) {
             runCatching {
                 val dir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -196,7 +294,7 @@ class Updater(private val context: Context) {
         }
         file.fold(
             onSuccess = { install(release, it) },
-            onFailure = { _state.value = UpdateState.Failed(it.message ?: "Download failed") },
+            onFailure = { _state.value = UpdateState.Failed(it.message ?: "Download failed", release) },
         )
     }
 
@@ -225,7 +323,7 @@ class Updater(private val context: Context) {
                 )
                 session.commit(pending.intentSender)
             }
-        }.onFailure { _state.value = UpdateState.Failed("Couldn't start the install: ${it.message}") }
+        }.onFailure { _state.value = UpdateState.Failed("Couldn't start the install: ${it.message}", release) }
     }
 
     fun openInstallPermission() {
@@ -242,7 +340,7 @@ class Updater(private val context: Context) {
     }
 
     internal fun onInstallFailed(message: String) {
-        _state.update { UpdateState.Failed(message) }
+        _state.update { UpdateState.Failed(message, it.release) }
     }
 
     private fun open(url: String): HttpURLConnection {
@@ -266,8 +364,6 @@ class Updater(private val context: Context) {
     private fun get(url: String): String = open(url).inputStream.bufferedReader().use { it.readText() }
 
     companion object {
-        private const val MIN_GAP_MS = 30 * 60_000L
-        private const val BACKGROUND_GAP_MS = 24 * 60 * 60_000L
         private const val CHANNEL = "updates"
         private const val NOTIFICATION_ID = 11
 

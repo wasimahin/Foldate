@@ -5,6 +5,25 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0-beta.5.1] - 2026-12-21
+
+Fixes for what testers reported. Thank you!
+
+### Fixed
+- **Animations opened the wrong way on the Fold 7 and Fold 8 Ultra.** Foldate now goes by the hinge itself, not the shape of the screen.
+- **Updates could go unnoticed for days.** Foldate now checks each time you come back to it and about twice a day in the background, even with the animation off. An update you put off stays in **About**.
+- **Side Home's button for the other app** now names it and says "full screen", on the right, so it's no longer mistaken for Home.
+
+### Added
+- **Direction** for animations: with the fold, side to side, or up and down. **Curtain** can also come from the top or bottom.
+- **Angle** for animations you make yourself, up to 45° either way.
+
+### Changed
+- **Turning on Side Home is easier.** One step at a time, with a picture of what to tap, and help if it's still off.
+
+### Good to know
+- The direction fix is tested on emulators shaped like these phones, not on a real Fold 7 or Ultra yet. If it still looks turned, pick a **Direction** and let us know.
+
 ## [0.5.0-beta.4] - 2026-12-21
 
 Your cover screen gets a job while the phone is open, folding is smoother, and Side Home is yours to arrange.
@@ -199,7 +218,8 @@ Your cover screen gets a job while the phone is open, folding is smoother, and S
 ### Added
 - First test build: Fit tab (which apps fill the inner screen) and the Hinge probe.
 
-[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.4...HEAD
+[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.5.1...HEAD
+[0.5.0-beta.5.1]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.5.1
 [0.5.0-beta.4]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.4
 [0.5.0-beta.3]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.3
 [0.5.0-beta.2]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.2

@@ -5,9 +5,11 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import androidx.core.graphics.withMatrix
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.pow
@@ -78,6 +80,9 @@ class VeilPainter(private val density: Float) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val liquid = LiquidGlass(density)
 
+    /** Swaps x and y. */
+    private val flipped = Matrix().apply { setValues(floatArrayOf(0f, 1f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)) }
+
     /**
      * [geometry] is this frame's [Reveal.geometry] if the caller has it already. [blurOn] says the blur behind the
      * cover is really there. [screenRadius] is the screen's corner radius.
@@ -103,12 +108,18 @@ class VeilPainter(private val density: Float) {
             return
         }
         val fade = 1f - smoothstep(0.86f, 1f, p)
+        val sideways = Reveal.opensSideways(look, vertical)
         when (look.style) {
-            VeilStyle.DOORS -> doors(c, w, h, p, fade, palette, vertical)
+            VeilStyle.DOORS -> doors(c, w, h, p, fade, palette, sideways)
             VeilStyle.IRIS -> iris(c, w, h, p, fade, palette)
-            VeilStyle.SEAM -> seam(c, w, h, p, fade, palette, vertical)
-            VeilStyle.CURTAIN -> curtain(c, w, h, p, palette, look.from)
-            VeilStyle.BLINDS -> blinds(c, w, h, p, fade, palette, vertical)
+            VeilStyle.SEAM -> seam(c, w, h, p, fade, palette, sideways)
+            // Up and down is left and right with the canvas flipped corner to corner.
+            VeilStyle.CURTAIN -> if (look.from.sideways) {
+                curtain(c, w, h, p, palette, fromLeft = look.from == SweepFrom.LEFT)
+            } else {
+                c.withMatrix(flipped) { curtain(this, h, w, p, palette, fromLeft = look.from == SweepFrom.TOP) }
+            }
+            VeilStyle.BLINDS -> blinds(c, w, h, p, fade, palette, sideways)
             VeilStyle.FADE -> plainFade(c, w, h, p, palette)
             VeilStyle.FOCUS -> focus(c, w, h, p, palette, blurOn)
             // Always drawn by the shader (see [Reveal.shaded]).
@@ -233,19 +244,19 @@ class VeilPainter(private val density: Float) {
     }
 
     /** One panel slides off to the far side, with a shadow on the uncovered side and light on its edge. */
-    private fun curtain(c: Canvas, w: Float, h: Float, p: Float, pal: VeilPalette, from: SweepFrom) {
+    private fun curtain(c: Canvas, w: Float, h: Float, p: Float, pal: VeilPalette, fromLeft: Boolean) {
         val shift = w * 1.04f * p
-        val edge = if (from == SweepFrom.LEFT) shift else w - shift
+        val edge = if (fromLeft) shift else w - shift
         fill.shader = null
         fill.color = pal.veil
-        if (from == SweepFrom.LEFT) c.drawRect(edge, 0f, w, h, fill) else c.drawRect(0f, 0f, edge, h, fill)
+        if (fromLeft) c.drawRect(edge, 0f, w, h, fill) else c.drawRect(0f, 0f, edge, h, fill)
 
         // The panel's shadow on the screen it's uncovering.
         val shadow = 26 * density
         val dark = withAlpha(Color.BLACK, (0.28f * (1f - p) * 255).toInt())
         val none = withAlpha(Color.BLACK, 0)
         fill.color = Color.WHITE
-        if (from == SweepFrom.LEFT) {
+        if (fromLeft) {
             fill.shader = LinearGradient(edge - shadow, 0f, edge, 0f, none, dark, Shader.TileMode.CLAMP)
             c.drawRect(edge - shadow, 0f, edge, h, fill)
         } else {
@@ -256,7 +267,7 @@ class VeilPainter(private val density: Float) {
         val lift = 30 * density
         val glowA = (0.32f * 255).toInt()
         fill.color = Color.WHITE
-        if (from == SweepFrom.LEFT) {
+        if (fromLeft) {
             fill.shader = LinearGradient(edge, 0f, edge + lift, 0f, withAlpha(pal.glow, glowA), withAlpha(pal.glow, 0), Shader.TileMode.CLAMP)
             c.drawRect(edge, 0f, edge + lift, h, fill)
         } else {
