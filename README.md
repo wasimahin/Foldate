@@ -4,8 +4,8 @@
 
 <a href="https://github.com/wasimahin/Foldate/releases"><img src="docs/images/download.png" width="300" alt="Download Foldate for the Galaxy Z Fold 8"></a>
 
-Free, in beta. Tap the button on your Fold, then tap **Foldate-….apk** under **Assets**. New to this? See the
-[install steps](#install).
+Free, in beta. Tap the button on your Fold, scroll down to **Assets**, and tap **Foldate-….apk**. New to this? See
+the [install steps](#install).
 
 [![Build](https://github.com/wasimahin/Foldate/actions/workflows/ci.yml/badge.svg)](https://github.com/wasimahin/Foldate/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/wasimahin/Foldate?include_prereleases&sort=semver)](https://github.com/wasimahin/Foldate/releases)
