@@ -35,6 +35,13 @@
             android:resizeableActivity="true"
             android:excludeFromRecents="true"
             android:theme="@style/Theme.Foldate.SideHome" />
+        <!-- Draws what the cover screen shows while both screens are lit, on any second display. -->
+        <activity
+            android:name=".debug.CoverProbeActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:taskAffinity="${applicationId}.probe"
+            android:theme="@style/Theme.Foldate" />
         <!-- Side Home itself, startable over adb with any flags. -->
         <activity-alias
             android:name=".debug.SideHomeAlias"

@@ -21,12 +21,37 @@ came from Foldate). Turn it off in **About > Check automatically**.
 | Notifications (optional) | Shows that the fold animation is on, with a Turn off button, and tells you when an update is out. Foldate asks once |
 | Run in the background (optional) | Stops battery saving from closing Foldate and its animation. Only if you tap **Keep it running** |
 | App list (launchable apps only) | Side Home shows your apps, and the Split tab lets you pick apps to pair |
-| Accessibility service, "Foldate split screen" (optional) | For Side Home: reads where windows are, which app each belongs to (its package name) and the split divider's controls; draws a bar under each half of a split and passes a tap on a bar on to the app under it; and plays the drag or tap that places Side Home or works the divider, only when you swipe up a bar or tap the tile. It doesn't read what apps show and never types. With the bars off and the tile out of Quick Settings, it receives nothing. Only if you turn it on in Accessibility settings |
+| Accessibility service, "Foldate split screen" (optional) | For Side Home: reads where windows are, which app each belongs to (its package name) and the split divider's controls; draws a bar under each half of a split and passes a tap on a bar on to the app under it; and plays the drag or tap that places Side Home or works the divider, only when you swipe up a bar or tap the tile. For Side Home it doesn't read what apps show, and it never types. With the bars off and the tile out of Quick Settings, it receives nothing. It also takes the screen picture described below, only if you choose that look. Only if you turn it on in Accessibility settings |
 | Shizuku (optional) | Reads the fold lines of the system log and switches screens early. Nothing else. Only if you install Shizuku and allow Foldate |
+
+## Pictures of your screen
+
+Foldate takes none unless you choose **Your app** in the **Cover** tab, under **Opening and folding**. With that look,
+the accessibility service takes one picture of the main screen each time you open the phone, or turn back to open while
+folding it, and Foldate shows it, blurred, on the cover screen. Folding takes one too, but only with **Move the app to
+the cover screen** set to **Once shut**. It's kept only in memory and dropped when the phone is fully open or shut. It's
+never saved to storage or sent anywhere. Nothing is taken while the phone is locked, and apps that block screenshots
+stay hidden. Every other cover screen look works without pictures, and the always-on cover screen never shows one.
+
+## Pictures you choose
+
+For the always-on cover screen and for Side Home's background you can choose your own pictures or GIFs, in Android's
+photo picker. Foldate sees only the ones you pick. It keeps its own copies in its private storage, which other apps
+can't read, and never sends them anywhere. Android's backup leaves them out. Remove or replace a picture in Foldate and
+its copy is deleted; the original in your gallery is never touched.
+
+Whatever you put on the always-on cover screen, your message included, can be seen by the people around you.
+
+## Sensors and the camera
+
+While you fold the phone, Foldate reads its motion sensors (gyroscope and magnetometer) to tell how far your hand has
+really moved it. They're off the rest of the time, need no permission, and what they read isn't kept. While the always-on
+cover screen is on, Foldate asks Android whether any app is using a camera, so it can step aside. It only learns that a
+camera is in use; it can't see what the camera sees.
 
 ## Data on your phone
 
-Settings, your app pairs and the apps you've opened from Side Home (for its dock) are stored in Foldate's own
-storage. Foldate never sends them anywhere. Android's own backup (to your Google account, or to a new phone when you
-move over) includes Foldate's settings and pairs, as it does for other apps' settings, if you have backup turned on.
-Uninstalling Foldate deletes them from the phone.
+Settings, your Side Home layouts, your app pairs and the apps you've opened from Side Home (for its dock) are stored in
+Foldate's own storage. Foldate never sends them anywhere. Android's own backup (to your Google account, or to a new
+phone when you move over) includes Foldate's settings, layouts and pairs, as it does for other apps' settings, if you
+have backup turned on. Uninstalling Foldate deletes them from the phone.

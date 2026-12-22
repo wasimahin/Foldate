@@ -50,7 +50,20 @@ class StandardLink(context: Context) : PowerLink {
     private val watchBase = object : Runnable {
         override fun run() {
             followBase(null)
-            if (holding) handler?.postDelayed(this, BASE_POLL_MS)
+            if (holding) handler?.postDelayed(this, if (relaxed) RELAXED_POLL_MS else BASE_POLL_MS)
+        }
+    }
+    private var relaxed = false
+
+    override fun relax(on: Boolean) {
+        val h = handler ?: return
+        h.post {
+            if (relaxed == on) return@post
+            relaxed = on
+            if (!on && holding) {
+                h.removeCallbacks(watchBase)
+                h.post(watchBase)
+            }
         }
     }
 
@@ -111,8 +124,8 @@ class StandardLink(context: Context) : PowerLink {
 
     /**
      * Keeps the angle on the hinge's own state. [committed] is a new committed state, or null when only the base
-     * state may have changed. Without a visible base state, the commits are the hinge's, except the OPENED our own
-     * request caused.
+     * state may have changed. Without a visible base state, the commits are the hinge's, except the ones our own
+     * requests caused.
      */
     private fun followBase(committed: String?) {
         val est = estimator ?: return
@@ -127,7 +140,7 @@ class StandardLink(context: Context) : PowerLink {
                 emit("DeviceStatePolicy: notifyDeviceStateChangedIfNeeded: newState=$id, lastState=$was, caller=a.b:0 a.c:0 a.baseState:0")
                 est.onCommit(b)
             }
-        } else if (committed != null && !(holding && committed == "OPENED")) {
+        } else if (committed != null && !(holding && (committed == "OPENED" || committed == BOTH_STATE || committed == COVER_STATE))) {
             base = committed
             est.onCommit(committed)
         }
@@ -191,5 +204,8 @@ class StandardLink(context: Context) : PowerLink {
 
         /** While Early wake holds the screen, how often to look at the hinge's own state. */
         const val BASE_POLL_MS = 16L
+
+        /** While the always-on cover screen holds it for hours. The hinge sensor and commits still arrive at once. */
+        const val RELAXED_POLL_MS = 500L
     }
 }

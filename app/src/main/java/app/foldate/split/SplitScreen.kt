@@ -107,12 +107,24 @@ fun SplitScreen(store: PairStore, launchables: Launchables, icons: IconCache, si
     var left by rememberSaveable { mutableStateOf<String?>(null) }
     var right by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf<Int?>(null) }
+    var customizing by rememberSaveable { mutableStateOf(false) }
+    if (customizing) {
+        SideHomeEditor(sideHome, launchables, icons) { customizing = false }
+        return
+    }
 
     PageColumn {
         PageHeader("Split", "Two apps side by side, and a home screen for either half")
 
         SideHomeCard()
         SideHomeSection(sideHome)
+        Section {
+            LinkRow(
+                "Customize Side Home",
+                icon = FoldIcons.Edit,
+                subtitle = "Your own layout, background and choice of apps",
+            ) { customizing = true }
+        }
 
         Section(
             title = "New pair",
@@ -506,7 +518,7 @@ private fun Slot(side: String, pkg: String?, label: (String) -> String, icons: I
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (pkg != null) {
-                AppIcon(pkg, icons, 40.dp)
+                PickerIcon(pkg, icons, 40.dp)
             } else {
                 Box(
                     Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
@@ -556,15 +568,15 @@ private fun PairCard(pair: AppPair, label: (String) -> String, icons: IconCache,
 private fun SplitIcon(pair: AppPair, icons: IconCache) {
     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(pair.first, icons, 32.dp)
+            PickerIcon(pair.first, icons, 32.dp)
             Box(Modifier.size(width = 2.dp, height = 26.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            AppIcon(pair.second, icons, 32.dp)
+            PickerIcon(pair.second, icons, 32.dp)
         }
     }
 }
 
 @Composable
-private fun AppIcon(pkg: String, icons: IconCache, size: Dp) {
+internal fun PickerIcon(pkg: String, icons: IconCache, size: Dp) {
     val px = with(LocalDensity.current) { size.roundToPx() }
     val bitmap by produceState<ImageBitmap?>(null, pkg, px) { value = icons.load(pkg, px) }
     val b = bitmap
@@ -593,7 +605,7 @@ private fun AppPicker(apps: List<Launchable>?, icons: IconCache, onDismiss: () -
                     items(shown, key = { it.pkg }) { app ->
                         ListItem(
                             headlineContent = { Text(app.label) },
-                            leadingContent = { AppIcon(app.pkg, icons, 36.dp) },
+                            leadingContent = { PickerIcon(app.pkg, icons, 36.dp) },
                             modifier = Modifier.clickable { onPick(app.pkg) },
                         )
                     }

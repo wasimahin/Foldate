@@ -41,6 +41,16 @@ data class VeilFrame(
     val motion: Motion = Motion.OPENING,
     /** How fast the animation is moving, in progress per second. */
     val speed: Float = 0f,
+    /** Both screens are lit, so the cover screen needs something on it. */
+    val coverLit: Boolean = false,
+    /** How bright that is, 0 to 1. */
+    val coverLight: Float = 0f,
+    /** How far it has gone towards the inner screen, 0 (shut) to 1 (open). */
+    val coverOpen: Float = 0f,
+    /** How far the cover screen has gone over to what the user keeps there while the phone is open, 0 to 1. */
+    val coverRest: Float = 0f,
+    /** Black over the animation, 0 to 1: the inner screen fades out before a handover, the cover screen in after it. */
+    val dim: Float = 0f,
 )
 
 /** One unfold or fold, summarized for the screen and for tuning. Times are ms after it began. */
@@ -62,12 +72,25 @@ data class MotionReport(
     val frames: Int = 0,
     val slowFrames: Int = 0,
     val worstFrameMs: Long = 0,
+    /** Both screens were asked for. */
+    val both: Boolean = false,
+    /** Fold: the angle at which the app was sent to the cover screen, before the phone shut. */
+    val handDeg: Int? = null,
+    val handMs: Long? = null,
+    /** What made it happen then. */
+    val handWhy: String? = null,
+    /** Fold: when the phone was shut. */
+    val shutMs: Long? = null,
+    /** When it began, on the phone's own clock. */
+    val beganAt: Long = 0,
 ) {
     fun summary(): String = buildString {
         if (fold) {
             append("Fold")
             if (startDeg != null) append(" from $startDeg°")
+            if (handDeg != null) append(", handed over at $handDeg° (+$handMs ms${if (handWhy.isNullOrEmpty()) "" else ", $handWhy"})")
             if (switchMs != null) append(", cover screen took over${at(switchDeg)} (+$switchMs ms)")
+            if (shutMs != null) append(", shut (+$shutMs ms${if (switchMs == null || switchMs <= shutMs) "" else ", ${switchMs - shutMs} ms too soon"})")
             if (clearMs != null) append(", clear (+$clearMs ms)")
         } else {
             append(if (coverWasAwake) "From the cover screen" else "From sleep")
@@ -75,6 +98,7 @@ data class MotionReport(
             if (switchMs != null) append(", inner screen took over${at(switchDeg)} (+$switchMs ms)")
             if (clearMs != null) append(", fully revealed${at(clearDeg)} (+$clearMs ms)")
         }
+        if (both) append(", both screens lit")
         if (ending != null) append(", $ending")
         if (releaseReason != null) append(", early wake let go: $releaseReason")
         if (frames > 0) append(". $frames frames, $slowFrames slow, worst $worstFrameMs ms")
@@ -113,6 +137,29 @@ class MotionSession(
     }
     private val track = AngleTrack()
     private val spring = Spring()
+
+    /** What's on the cover screen while both are lit. */
+    private val coverSpring = Spring()
+    private val openSpring = Spring()
+    private val restSpring = Spring()
+    private val dimSpring = Spring()
+
+    /** This fold's cover screen came from a handover: it lights up once, with the app already drawn. */
+    private var handedOver = false
+
+    /**
+     * The hand stopped part-way in a fold seen only through the estimate, which runs on regardless. Until the sensor
+     * says something new, that isn't another fold.
+     */
+    private var stoppedShort = false
+
+    /** A fold is under way without the exact angle, so the motion sensors have something to say. */
+    val wantsMotion: Boolean
+        get() = estimated && early.guess && (early.waiting || (early.handed && !onCoverShut))
+
+    /** The phone has shut since the handover. */
+    private val onCoverShut get() = committed == "CLOSED"
+    private var wasLit = false
 
     /** How fast what's on screen moves, smoothed (progress per second). The spring's own velocity drops to 0
      *  whenever it's held to the hand, so it would flicker. */
@@ -157,6 +204,10 @@ class MotionSession(
 
     /** Where the current fold began: fully revealed there. */
     private var foldTop = FOLD_CLEAR_DEG
+
+    /** The same for a fold that hands over: the angle it began (or turned back) at, and how much was revealed there. */
+    private var handTop = FOLD_CLEAR_DEG
+    private var handFrom = 1f
     private var rested = false
     private var showVeil = true
 
@@ -173,6 +224,13 @@ class MotionSession(
 
     /** False while the phone is locked: app overlays can't draw over the lock screen, so only Early wake runs. */
     var veilAllowed = true
+
+    /** False when the phone can't light both screens right now. Set by the service. */
+    var bothAllowed = false
+
+    /** False while the always-on cover screen has to step aside: the camera is in use, or the phone isn't charging and
+     *  it's set to run only then. Set by the service. */
+    var alwaysAllowed = true
 
     /**
      * The angle is estimated between checkpoints (no-setup mode) rather than measured. A rest can't be seen before
@@ -209,6 +267,7 @@ class MotionSession(
 
     fun onSignal(signal: HingeSignal, now: Long, out: MutableList<WakeAction>) {
         val before = out.size
+        readyBoth()
         when (signal) {
             is HingeSignal.Angle -> onAngle(signal.degrees, now, out)
             is HingeSignal.Commit -> onCommit(signal.name, now, out)
@@ -238,7 +297,8 @@ class MotionSession(
             }
             onCover = true
             closing = false
-            screenAt = now
+            // After a handover the phone waits for the app to draw before it lights the screen, so there's less to hide.
+            screenAt = if (handedOver) now - (HOLD_MS - HANDED_HOLD_MS) else now
             val r = report
             report = when {
                 r == null -> null
@@ -263,8 +323,9 @@ class MotionSession(
     /** Advance one display frame. Also runs Early wake's timers. */
     fun frame(now: Long, out: MutableList<WakeAction>): VeilFrame {
         val before = out.size
+        readyBoth()
         early.tick(now, out)
-        checkRest(now)
+        checkRest(now, out)
         noteActions(out, before, now)
 
         val dt = if (lastFrameAt < 0) 0f else ((now - lastFrameAt) / 1000f).coerceIn(0f, 0.05f)
@@ -288,7 +349,12 @@ class MotionSession(
                     if (screenAt >= 0 && now - screenAt >= MAX_SHOW_MS) clear("finished on a time limit", now)
                 }
                 Motion.FOLDING -> {
-                    target = if (closing) 0f else min(target, foldRevealFor(glided, settings.reveal, foldTop))
+                    val left = early.untilHand(glided, handTop, now)
+                    target = when {
+                        closing || early.handed -> 0f
+                        left != null -> min(target, handFrom * left * left * (3f - 2f * left))
+                        else -> min(target, foldRevealFor(glided, settings.reveal, foldTop))
+                    }
                     if (closing && !veilAllowed) end("closed onto the lock screen", now)
                     else if (closing && now - closedAt >= MAX_SWITCH_WAIT_MS) end("closed", now)
                     else if (!closing && now - phaseAt >= MAX_FOLD_MS) clear("cleared on a time limit", now)
@@ -305,6 +371,7 @@ class MotionSession(
             val omega = when {
                 phase != VeilPhase.CLEARING -> settings.feel.omega
                 touched -> TOUCH_OMEGA
+                handedOver -> HANDED_OMEGA * (0.4f + 0.6f * ((now - screenAt - HOLD_MS) / HANDED_SOFT_MS.toFloat()).coerceIn(0f, 1f))
                 else -> {
                     // Ease in, so clearing from fully covered doesn't start with a kick.
                     val since = now - max(phaseAt, if (screenAt < 0) phaseAt else screenAt + HOLD_MS)
@@ -333,20 +400,85 @@ class MotionSession(
         } else if (phase != VeilPhase.FOLLOWING && phase != VeilPhase.CLEARING) {
             shownSpeed = 0f
         }
+        lightCover(glided, dt)
+        dimForHandover(glided, now, dt)
         val attached = showVeil && phase != VeilPhase.IDLE && phase != VeilPhase.DONE
         val onRightScreen = if (onCover) !inner else inner
         // Nothing to draw yet (a fold that hasn't started covering) stays invisible, so it never catches touches.
-        val drawing = (phase == VeilPhase.FOLLOWING || phase == VeilPhase.CLEARING) && spring.value < 0.999f
+        val drawing = (phase == VeilPhase.FOLLOWING || phase == VeilPhase.CLEARING) && (spring.value < 0.999f || dimSpring.value > 0.004f)
         val visible = attached && drawing && onRightScreen
         return VeilFrame(
             attached, visible, spring.value, phase, look,
             holdRotation = attached, motion = motion, speed = shownSpeed,
+            coverLit = early.lit && !early.handed, coverLight = coverSpring.value, coverOpen = openSpring.value,
+            coverRest = restSpring.value, dim = dimSpring.value,
         )
+    }
+
+    /** Both screens need the phone's own state for it, and an unlocked phone, since that's when overlays can draw. */
+    private fun readyBoth() {
+        early.both = settings.bothScreens && bothAllowed && veilAllowed && states.containsKey(BOTH_STATE)
+        early.stay = settings.always.on && alwaysAllowed && bothAllowed && veilAllowed && coverAwake && states.containsKey(BOTH_STATE)
+        early.settled = !active()
+        early.guess = settings.handover == Handover.EARLY
+        early.handAt = if (states.containsKey(COVER_STATE)) settings.handover.deg else -1
+    }
+
+    /** The cover screen dims as the phone opens and brightens as it folds, in step with the hinge. */
+    private fun lightCover(angle: Float, dt: Float) {
+        if (early.lit) {
+            // An opening starts from a lit cover screen, a fold from a dark one.
+            if (!wasLit) {
+                coverSpring.snap(if (early.folding || early.resting) 0f else 1f)
+                openSpring.snap(if (early.folding) coverOpenFor(angle) else if (early.resting) 1f else 0f)
+                restSpring.snap(if (early.resting) 1f else 0f)
+            }
+            // Fading out for a fold, it stays what it was.
+            val resting = early.resting || (early.finishing && restSpring.value > 0.5f)
+            restSpring.step(if (resting) 1f else 0f, REST_OMEGA, dt)
+            restSpring.value = restSpring.value.coerceIn(0f, 1f)
+            openSpring.step(coverOpenFor(angle), settings.feel.omega, dt)
+            openSpring.value = openSpring.value.coerceIn(0f, 1f)
+            // Once handed over, the second screen is the inner one, dark and folding out of sight.
+            val out = early.finishing || early.handed
+            val light = if (out) 0f else if (resting) 1f else coverLightFor(openSpring.value, settings.cover)
+            coverSpring.step(light, if (out) COVER_OUT_OMEGA else if (resting) REST_OMEGA else settings.feel.omega, dt)
+            coverSpring.value = coverSpring.value.coerceIn(0f, 1f)
+        }
+        wasLit = early.lit
+    }
+
+    /**
+     * A handover turns the inner screen off. Fading it to black first makes that part of the animation instead of a cut.
+     * The cover screen then comes up out of black.
+     */
+    private fun dimForHandover(angle: Float, now: Long, dt: Float) {
+        val folding = motion == Motion.FOLDING && phase == VeilPhase.FOLLOWING && !onCover
+        val out = when {
+            !folding -> 0f
+            early.handed -> 1f
+            early.untilHand(angle, handTop, now) == null -> 0f
+            else -> ((DIM_FROM - spring.value) / DIM_FROM).coerceIn(0f, 1f)
+        }
+        if (phase != VeilPhase.FOLLOWING && phase != VeilPhase.CLEARING) dimSpring.snap(0f) else dimSpring.step(out, DIM_OMEGA, dt)
+        dimSpring.value = dimSpring.value.coerceIn(0f, 1f)
+    }
+
+    /** The always-on cover screen is up and nothing about it is changing, so no frames are needed for it. */
+    val coverSteady get() = early.resting && early.landed && !early.finishing && coverSpring.value > 0.995f && restSpring.value > 0.995f
+
+    /** The cover screen has nothing to show (its window couldn't be added): don't leave it lit and black. */
+    fun coverFailed(now: Long, out: MutableList<WakeAction>) {
+        val before = out.size
+        bothAllowed = false
+        early.toInner("nothing to show on the cover screen", now, out)
+        noteActions(out, before, now)
     }
 
     /** Run Early wake's timers between frames, so a request goes out on time rather than on the next frame. */
     fun tickWake(now: Long, out: MutableList<WakeAction>) {
         val before = out.size
+        readyBoth()
         early.tick(now, out)
         noteActions(out, before, now)
     }
@@ -358,12 +490,13 @@ class MotionSession(
             " glide=${"%.1f".format(track.glide(now))} target=${"%.3f".format(target)} shown=${"%.3f".format(spring.value)}"
 
     /** The user touched the screen while the animation was up: get out of the way. */
-    fun onTouch(now: Long) {
+    fun onTouch(now: Long, out: MutableList<WakeAction>) {
         if (phase != VeilPhase.FOLLOWING && phase != VeilPhase.CLEARING) return
         touched = true
         if (screenAt >= 0) screenAt = min(screenAt, now - HOLD_MS)
         if (phase == VeilPhase.FOLLOWING && !closing) {
-            if (motion == Motion.OPENING) early.hold()
+            // Lit screens stay with the hinge; a touch only clears what's drawn over the app.
+            if (motion == Motion.OPENING && !early.lit) early.hold(now, out)
             clear("cleared because the screen was touched", now)
         }
     }
@@ -411,34 +544,55 @@ class MotionSession(
         // Without a commit to go by, a rising angle off the closed phone starts an opening. (A sensor that reports
         // every angle keeps reporting as the hinge settles after CLOSED; those readings fall, so they don't count.)
         if (free() && closedSeen && deg >= FALLBACK_BEGIN_DEG && (track.isEmpty || deg > track.last)) beginOpen(now, coverAwake)
+        // The estimate only falls while it runs on, so anything else is the sensor.
+        if (stoppedShort && (deg <= NEARLY_SHUT_DEG || (lastDeg() ?: deg) < deg)) stoppedShort = false
         track.add(now, deg)
         peak = max(peak, deg)
         // While the animation is up on the inner screen, turning back folds it over the switch instead of
         // flipping to the cover screen mid-air.
         early.keepOnReversal = settings.foldOn && veilAllowed && showVeil && !onCover &&
             (phase == VeilPhase.FOLLOWING || phase == VeilPhase.CLEARING)
+        val handed = early.handed
         early.onAngle(deg, now, out)
+        if (handed && !early.handed && early.lit) {
+            // Turned back after the app had gone to the cover screen: from here it's an opening like any other.
+            beginOpen(now, coverAwake)
+            track.add(now, deg)
+            peak = deg
+            return
+        }
         when {
-            !active() && !closedSeen && canFold() && deg <= FOLD_START_MAX_DEG && peak - deg >= FOLD_START_DROP_DEG ->
-                beginFold(deg, now)
+            !active() && !closedSeen && canFold() && !stoppedShort && startsFold(deg) ->
+                beginFold(deg, now, out)
             phase == VeilPhase.FOLLOWING && motion == Motion.OPENING -> {
                 extreme = max(extreme, deg)
-                if (extreme - deg >= wakeTuning.reversalDeg) turn(Motion.FOLDING, deg, now)
+                if (extreme - deg >= wakeTuning.reversalDeg) turn(Motion.FOLDING, deg, now, out)
             }
             phase == VeilPhase.CLEARING && motion == Motion.OPENING && !onCover -> {
                 // Finishing after a rest, and the hand closes the phone again.
                 extreme = max(extreme, deg)
-                if (extreme - deg >= wakeTuning.reversalDeg) turn(Motion.FOLDING, deg, now)
+                if (extreme - deg >= wakeTuning.reversalDeg) turn(Motion.FOLDING, deg, now, out)
             }
             phase == VeilPhase.FOLLOWING && motion == Motion.FOLDING && !closing -> {
                 extreme = min(extreme, deg)
-                if (deg - extreme >= wakeTuning.reversalDeg) turn(Motion.OPENING, deg, now)
+                if (deg - extreme >= wakeTuning.reversalDeg) turn(Motion.OPENING, deg, now, out)
             }
         }
     }
 
-    private fun canFold() = settings.foldOn && coverAwake && veilAllowed &&
-        (committed == "OPENED" || committed == "HALF_OPENED")
+    /**
+     * An estimate jumps about while the phone opens, so it only counts once that has been well open. And part-open, as
+     * in Flex mode, a wobble of one reading (11°) isn't a fold that should take the app off the inner screen.
+     */
+    private fun startsFold(deg: Int): Boolean {
+        if (deg > FOLD_START_MAX_DEG) return false
+        if (estimated && peak < WELL_OPEN_DEG) return false
+        val clear = early.handAt >= 0 && !estimated && peak < PART_OPEN_DEG
+        return peak - deg >= if (clear) RESUME_DEG else FOLD_START_DROP_DEG
+    }
+
+    private fun canFold() = settings.foldOn && coverAwake && veilAllowed && !early.handed &&
+        (committed == "OPENED" || committed == "HALF_OPENED" || (committed == BOTH_STATE && early.lit))
 
     private fun onCommit(name: String, now: Long, out: MutableList<WakeAction>) {
         committed = name
@@ -447,6 +601,7 @@ class MotionSession(
             "CLOSED" -> {
                 closedSeen = true
                 peak = 0
+                noteShut(now)
                 when {
                     phase == VeilPhase.WAITING -> end("closed", now)
                     (phase == VeilPhase.FOLLOWING || phase == VeilPhase.CLEARING) && !onCover -> {
@@ -460,7 +615,13 @@ class MotionSession(
             }
             // From the cover screen One UI commits TENT at the lid switch; from sleep it goes straight to OPENED.
             "TENT" -> if (free() && closedSeen) beginOpen(now, coverAwake)
-            else -> if (free() && closedSeen) beginOpen(now, false)
+            // Both screens lit (by Foldate, or by another app such as the camera) isn't an opening.
+            "OPENED", "HALF_OPENED" -> {
+                if (free() && closedSeen) beginOpen(now, false)
+                // Nothing can be drawn over the lock screen, so this opening is over. Waiting for more would make a
+                // fold soon after unlocking go unnoticed.
+                if (phase == VeilPhase.WAITING && !showVeil) end("the phone was locked, so only early wake ran", now)
+            }
         }
         early.onCommit(name, now, coverAwake, out)
     }
@@ -477,12 +638,13 @@ class MotionSession(
         target = 0f
         spring.snap(0f)
         extreme = 0
-        report = MotionReport(number = ++reportCount, fold = false, coverWasAwake = fromCover)
+        report = MotionReport(number = ++reportCount, fold = false, coverWasAwake = fromCover, beganAt = now)
         setPhase(VeilPhase.WAITING, now)
     }
 
-    private fun beginFold(deg: Int, now: Long) {
+    private fun beginFold(deg: Int, now: Long, out: MutableList<WakeAction>) {
         startGesture(Motion.FOLDING, settings.foldLook, now)
+        early.fold(deg, now, out)
         // Already on the inner screen, with nothing to redraw. Turning back reveals over the usual range.
         screenAt = now - HOLD_MS
         revealAt = now
@@ -494,8 +656,10 @@ class MotionSession(
         extreme = deg
         // An estimate only learns of a fold at a checkpoint, so it starts from clear there rather than jumping.
         foldTop = if (estimated) deg.toFloat() else min(peak.toFloat(), FOLD_CLEAR_DEG)
+        handTop = foldTop
+        handFrom = 1f
         peak = deg
-        report = MotionReport(number = ++reportCount, fold = true, coverWasAwake = true, startDeg = deg)
+        report = MotionReport(number = ++reportCount, fold = true, coverWasAwake = true, startDeg = deg, beganAt = now)
         setPhase(VeilPhase.FOLLOWING, now)
     }
 
@@ -506,22 +670,38 @@ class MotionSession(
         touched = false
         closing = false
         onCover = false
+        handedOver = false
+        stoppedShort = false
         beganAt = now
         lastFrameAt = -1
         shownSpeed = 0f
         showVeil = veilAllowed
     }
 
-    private fun turn(to: Motion, deg: Int, now: Long) {
+    private fun turn(to: Motion, deg: Int, now: Long, out: MutableList<WakeAction>) {
         motion = to
         extreme = deg
-        if (to == Motion.FOLDING) foldTop = foldTopFor(track.glide(now), spring.value, settings.reveal)
+        if (to == Motion.OPENING) early.unfold()
+        if (to == Motion.FOLDING && settings.foldOn) early.fold(deg, now, out)
+        if (to == Motion.FOLDING) {
+            foldTop = foldTopFor(track.glide(now), spring.value, settings.reveal)
+            handTop = track.glide(now)
+            handFrom = spring.value
+        }
         target = spring.value
         setPhase(VeilPhase.FOLLOWING, now)
     }
 
-    private fun checkRest(now: Long) {
+    private fun checkRest(now: Long, out: MutableList<WakeAction>) {
         if (rested || track.isEmpty) return
+        if (early.waiting && early.stopped && motion == Motion.FOLDING && phase == VeilPhase.FOLLOWING && !closing) {
+            // The motion sensors say the hand has stopped, long before the estimate could.
+            rested = true
+            stoppedShort = true
+            early.hold(now, out)
+            clear("stopped part-way while folding, so it cleared", now)
+            return
+        }
         // An estimate only moves at checkpoints before the switch, so quiet there doesn't mean the hand stopped.
         if (estimated && phase == VeilPhase.WAITING) return
         var restMs = max(settings.pause.ms, (track.expectedGapMs() * 1.3f).toLong())
@@ -534,15 +714,15 @@ class MotionSession(
             motion == Motion.OPENING && track.last >= wakeTuning.holdMinDeg &&
                 (phase == VeilPhase.WAITING || phase == VeilPhase.FOLLOWING || (early.active && !early.held)) -> {
                 rested = true
-                early.hold()
+                early.hold(now, out)
                 if (phase == VeilPhase.WAITING || phase == VeilPhase.FOLLOWING) {
                     clear("rested at ${track.last}°, so it finished by itself", now)
                 }
             }
-            motion == Motion.FOLDING && phase == VeilPhase.FOLLOWING && !closing -> {
+            motion == Motion.FOLDING && phase == VeilPhase.FOLLOWING && !closing && !early.handed -> {
                 rested = true
                 // As in Flex mode: the inner screen stays.
-                early.hold()
+                early.hold(now, out)
                 clear("rested at ${track.last}° while folding, so it cleared", now)
             }
         }
@@ -551,6 +731,7 @@ class MotionSession(
     private fun clear(why: String, now: Long) {
         if (phase != VeilPhase.WAITING && phase != VeilPhase.FOLLOWING) return
         if (closing) return
+        if (motion == Motion.FOLDING) early.unfold()
         report = report?.copy(ending = why)
         setPhase(VeilPhase.CLEARING, now)
     }
@@ -568,11 +749,40 @@ class MotionSession(
         setPhase(VeilPhase.DONE, now)
     }
 
+    /** The fold's animation can be over before the phone shuts, so its report may already be filed. */
+    private fun noteShut(now: Long) {
+        fun MotionReport.shut() = if (fold && shutMs == null && now - beganAt < MAX_FOLD_MS * 2) copy(shutMs = now - beganAt) else this
+        report?.let {
+            report = it.shut()
+            return
+        }
+        val last = _reports.firstOrNull() ?: return
+        val next = last.shut()
+        if (next == last) return
+        _reports[0] = next
+        reportsVersion++
+    }
+
     private fun noteActions(out: List<WakeAction>, from: Int, now: Long) {
         for (i in from until out.size) {
             when (val a = out[i]) {
-                WakeAction.Request -> report = report?.copy(requestMs = now - beganAt, requestDeg = lastDeg())
-                is WakeAction.Release -> setReleaseReason(a.reason)
+                WakeAction.Request, WakeAction.RequestBoth -> report = report?.let { r ->
+                    val first = r.requestMs == null
+                    r.copy(
+                        requestMs = if (first) now - beganAt else r.requestMs,
+                        requestDeg = if (first) lastDeg() else r.requestDeg,
+                        both = r.both || a == WakeAction.RequestBoth,
+                    )
+                }
+                WakeAction.RequestCover -> {
+                    handedOver = true
+                    report = report?.copy(handDeg = lastDeg(), handMs = now - beganAt, handWhy = early.handedBecause)
+                }
+                is WakeAction.Release -> {
+                    // Shutting lets go too, and the cover screen is the handover's all the same.
+                    if (a.reason != "closed") handedOver = false
+                    setReleaseReason(a.reason)
+                }
             }
         }
     }
@@ -632,6 +842,16 @@ class MotionSession(
         const val FOLD_START_DROP_DEG = 8
         const val FOLD_START_MAX_DEG = 172
 
+        /** From part-open (below [PART_OPEN_DEG]), closing by this much counts as folding. */
+        const val RESUME_DEG = 20
+        const val PART_OPEN_DEG = 140
+
+        /** One UI has the inner screen on from here, and an estimate this high has passed that commit. */
+        const val WELL_OPEN_DEG = 92
+
+        /** At or below this without the exact angle, the sensor has said the phone is nearly shut. */
+        const val NEARLY_SHUT_DEG = 12
+
         /** Below this while folding, a pause is the phone about to shut, not a rest. */
         const val FOLD_LOW_DEG = 35
         const val FOLD_LOW_REST_MS = 3_000L
@@ -642,6 +862,21 @@ class MotionSession(
 
         /** Share of the new speed taken each frame: smooth, but quick enough to follow a flick. */
         const val SPEED_SMOOTHING = 0.3f
+
+        /** After a handover: how long the app gets on the cover screen, and how quickly it then clears (about 0.25 s). */
+        const val HANDED_HOLD_MS = 50L
+        const val HANDED_OMEGA = 32f
+        const val HANDED_SOFT_MS = 90L
+
+        /** The inner screen starts fading to black when this much is still revealed. */
+        const val DIM_FROM = 0.7f
+        const val DIM_OMEGA = 34f
+
+        /** The cover screen's fade as the phone comes fully open: done within [EarlyWakeTuning.litFadeMs]. */
+        const val COVER_OUT_OMEGA = 34f
+
+        /** The always-on cover screen comes in gently. */
+        const val REST_OMEGA = 9f
         const val MAX_REPORTS = 6
     }
 }

@@ -36,7 +36,9 @@ limits: it refuses any other log filter or command. Anything that lets it do mor
 - when you swipe up a bar or tap the Side Home tile, plays the drag that places Side Home, or taps the divider's
   control you chose.
 
-It doesn't read what apps show, never types, and sends nothing anywhere. Anything else is a security bug.
+For Side Home it doesn't read what apps show; it never types, and sends nothing anywhere. Only with the **Your app**
+cover screen chosen, it takes at most one picture of the screen per opening or fold, kept in memory until the phone is fully
+open or shut and never saved or sent. Anything else is a security bug.
 
 ## Releases
 

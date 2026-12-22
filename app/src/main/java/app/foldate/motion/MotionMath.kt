@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.foldate.motion
 
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
+import kotlin.math.sin
 
 /**
  * The last few hinge samples. The Fold 8's `lid_angle_fusion` writes a sample only when the hinge has moved
@@ -135,6 +138,25 @@ fun revealSpan(readyDeg: Float, range: RevealRange): ClosedFloatingPointRange<Fl
     return readyDeg..to
 }
 
+/** Both screens lit: how far the cover screen's picture has gone towards the inner screen, 0 shut to 1 open. */
+fun coverOpenFor(angle: Float): Float {
+    val x = ((angle - COVER_FULL_DEG) / (COVER_DIM_DEG - COVER_FULL_DEG)).coerceIn(0f, 1f)
+    return x * x * (3f - 2f * x)
+}
+
+/**
+ * Both screens lit: how bright the cover screen is. Full while the phone is nearly shut. Unless [look] is a dark one
+ * it's never quite black, so it visibly stays lit until the phone is completely open.
+ */
+fun coverLightFor(open: Float, look: CoverLook): Float =
+    1f - open * if (look.style == CoverStyle.DARK) 1f else look.dim * COVER_MAX_DIM
+
+private const val COVER_FULL_DEG = 15f
+private const val COVER_DIM_DEG = 150f
+
+/** The dimmest an open phone's cover screen gets with the slider all the way up: still just lit. */
+const val COVER_MAX_DIM = 0.92f
+
 /** No-setup mode's floor under a late reveal: eased out over [LATE_REVEAL_MS], whatever the estimate does. */
 fun timedReveal(sinceMs: Long): Float {
     val x = (sinceMs / LATE_REVEAL_MS.toFloat()).coerceIn(0f, 1f)
@@ -145,3 +167,14 @@ private const val LATE_SPAN_DEG = 50f
 private const val LATE_END_DEG = 160f
 private const val MIN_SPAN_DEG = 20f
 const val LATE_REVEAL_MS = 450L
+
+/**
+ * Where the always-on cover screen's text sits in [minute]: on a circle of 5% of [unit], or half that, in steps that
+ * don't repeat for 24 minutes, so no pixel stays lit for long.
+ */
+internal fun textNudge(minute: Long, unit: Float): Pair<Float, Float> {
+    val step = (minute * 7 % 24).toInt()
+    val angle = step * PI / 12
+    val reach = unit * if (step % 2 == 0) 0.05f else 0.025f
+    return reach * cos(angle).toFloat() to reach * sin(angle).toFloat()
+}

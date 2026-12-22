@@ -5,6 +5,30 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0-beta.4] - 2026-12-21
+
+Your cover screen gets a job while the phone is open, folding is smoother, and Side Home is yours to arrange.
+
+### Added
+- **Always-on cover screen** (new **Cover** tab). While the phone is open, the screen on its back can show a clock, your
+  photos, GIFs, a glow or a message. It steps aside for the camera, battery saver and a hot phone. Off until you turn it on.
+- **Both screens stay lit while you open or close the phone.** Folding brings your app up on the cover screen before the
+  phone shuts, and a small fold leaves the inner screen alone. On by default on phones that can do it.
+- **Choose what the cover screen shows meanwhile:** a glow, a plain color, a fade to dark, or your app.
+- **Customize Side Home** (Split tab): grid or list, icon size, search bar, dock, only the apps you pick, your own picture
+  or color behind them, and layouts you can save and switch between.
+
+### Fixed
+- A fold within a couple of seconds of opening the phone while it was locked now gets its animation.
+
+### Good to know
+- None of this needs Shizuku. It's built and tested on the Galaxy Z Fold 8.
+- Android turns both screens off for a moment while it moves an app between them. Foldate hides that in the fold, but a
+  very fast fold can still show it.
+- The always-on cover screen uses some battery. A dark background, low brightness or **Only while charging** helps.
+- The **Your app** look takes a picture of the screen as you open the phone, kept in memory only and never saved or sent.
+  It's off unless you choose it. Details: [PRIVACY.md](https://github.com/wasimahin/Foldate/blob/main/PRIVACY.md).
+
 ## [0.5.0-beta.3] - 2026-12-14
 
 ### Added
@@ -175,7 +199,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - First test build: Fit tab (which apps fill the inner screen) and the Hinge probe.
 
-[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.3...HEAD
+[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.4...HEAD
+[0.5.0-beta.4]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.4
 [0.5.0-beta.3]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.3
 [0.5.0-beta.2]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.2
 [0.5.0-beta.1]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.1

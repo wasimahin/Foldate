@@ -41,6 +41,9 @@ interface PowerLink {
     fun start(listener: Listener)
     fun run(command: DeviceStateCommand, onResult: ((rc: Int, output: String) -> Unit)? = null)
     fun note(text: String) = Unit
+
+    /** Nothing is moving and a request stays in force for a long time (the always-on cover screen): save battery. */
+    fun relax(on: Boolean) = Unit
     fun stop()
 }
 

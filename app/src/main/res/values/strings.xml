@@ -5,7 +5,9 @@
     <string name="split_access_summary">Puts a bar under each half of a split to swipe up for Side Home, and lets the Side Home tile in Quick Settings open it beside the app you\'re using.</string>
     <string name="split_access_description">Side Home is a home screen for half the screen. In a split, swipe up the bar under one half and just that half goes to Side Home. Or tap Side Home in Quick Settings and it opens beside the app you\'re using; that app moves over to the other half.
 
-To do that, this service reads where each window is, which app it belongs to (its package name) and the controls on the split\'s divider. It doesn\'t read what apps show, never types, and sends nothing anywhere. It draws the bars, passes a tap on a bar on to the app under it, and acts only when you swipe up a bar, tap the tile, or use Side Home\'s Full screen and Swap, which work the split\'s divider for you.
+To do that, this service reads where each window is, which app it belongs to (its package name) and the controls on the split\'s divider. For Side Home it doesn\'t read what apps show. It never types, and sends nothing anywhere. It draws the bars, passes a tap on a bar on to the app under it, and acts only when you swipe up a bar, tap the tile, or use Side Home\'s Full screen and Swap, which work the split\'s divider for you.
 
-With the bars off (in Foldate\'s Split tab) and the Side Home tile out of Quick Settings, it receives nothing at all.</string>
+With the bars off (in Foldate\'s Split tab) and the Side Home tile out of Quick Settings, it receives nothing at all.
+
+It can also take a picture of the screen, but only if you choose the \"Your app\" look in Foldate\'s Cover tab: at most one picture each time you open or fold the phone, shown blurred on the cover screen, kept only in memory and dropped when the phone is fully open or shut. It\'s never saved or sent.</string>
 </resources>

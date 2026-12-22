@@ -24,6 +24,8 @@ data class LiveStatus(
     val earlyWake: String = "",
     /** The feed can switch screens, so Early wake can run. */
     val canSwitch: Boolean = false,
+    /** The phone has a state that lights both screens. */
+    val canLightBoth: Boolean = false,
     val overlayFlag: String = "",
     val error: String? = null,
 )

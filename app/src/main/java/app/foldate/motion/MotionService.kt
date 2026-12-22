@@ -25,6 +25,7 @@ import app.foldate.FoldateApp
 import app.foldate.MainActivity
 import app.foldate.R
 import app.foldate.power.BoostState
+import app.foldate.split.SplitAccess
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -60,6 +61,21 @@ class MotionService : Service(), Choreographer.FrameCallback {
     private var lastBoost: BoostState? = null
 
     private var overlay: VeilOverlay? = null
+
+    /** What the cover screen shows while both screens are lit. */
+    private var cover: CoverScreen? = null
+    private var sense: FoldSense? = null
+    private var watch: AlwaysWatch? = null
+    private var relaxed = false
+    private var coverWorks = true
+    @Volatile private var hot = false
+    private val thermal = PowerManager.OnThermalStatusChangedListener {
+        val now = it >= PowerManager.THERMAL_STATUS_SEVERE
+        if (now != hot) {
+            hot = now
+            if (::handler.isInitialized) handler.post { look() }
+        }
+    }
     private var rotation: RotationLock? = null
     private var rotationHeld = false
     private var lockCheck = 0
@@ -76,8 +92,14 @@ class MotionService : Service(), Choreographer.FrameCallback {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != Intent.ACTION_SCREEN_ON && intent.action != Intent.ACTION_SCREEN_OFF) {
+                // Unlocked, on or off the charger, or battery saver: the always-on cover screen may come or go.
+                handler.post { look() }
+                return
+            }
             val awake = intent.action == Intent.ACTION_SCREEN_ON
             handler.post {
+                allow()
                 session.onScreen(awake, now(), actions)
                 perform()
                 kick()
@@ -105,7 +127,13 @@ class MotionService : Service(), Choreographer.FrameCallback {
         registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         })
+
+        runCatching { getSystemService(PowerManager::class.java).addThermalStatusListener(thermal) }
 
         handler.post {
             try {
@@ -116,8 +144,15 @@ class MotionService : Service(), Choreographer.FrameCallback {
                         session.onInner(inner, now())
                         kick()
                     },
-                    onTouch = { session.onTouch(now()); kick() },
+                    onTouch = { session.onTouch(now(), actions); perform(); kick() },
                 )
+                cover = CoverScreen(this)
+                sense = FoldSense(this, handler).also { s ->
+                    session.early.stillFor = { s.motion.stillFor(it) }
+                    session.early.closedBy = { s.motion.closed() }
+                    session.early.quick = { s.motion.quick(it) }
+                }
+                watch = AlwaysWatch(this, handler) { look() }.also { it.listen(settings.always.on) }
                 rotation = RotationLock(this)
                 val blur = when {
                     overlay?.blurWorks == true -> "Blur: Android's, in step with each frame"
@@ -137,6 +172,8 @@ class MotionService : Service(), Choreographer.FrameCallback {
                     palettes.clear()
                     session.settings = s
                     session.early.enabled = s.earlyWake && ::link.isInitialized && link.canSwitchScreens
+                    watch?.listen(s.always.on)
+                    if (::link.isInitialized) look()
                 }
             }
         }
@@ -176,6 +213,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
         scope.cancel()
         main.removeCallbacks(shizukuTimeout)
         runCatching { unregisterReceiver(screenReceiver) }
+        runCatching { getSystemService(PowerManager::class.java).removeThermalStatusListener(thermal) }
         // Let go of any request and remove the overlay on the motion thread before the link closes.
         val done = CountDownLatch(1)
         handler.post {
@@ -183,6 +221,10 @@ class MotionService : Service(), Choreographer.FrameCallback {
             perform()
             choreographer?.removeFrameCallback(this)
             overlay?.detach()
+            cover?.detach()
+            sense?.listen(false)
+            watch?.listen(false)
+            handler.removeCallbacks(lookAgain)
             handler.removeCallbacks(releaseRotation)
             rotation?.release()
             done.countDown()
@@ -212,6 +254,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
                 session.shutdown(now(), actions)
                 perform()
                 overlay?.detach()
+                cover?.detach()
                 holdRotation(false)
                 done.countDown()
             }
@@ -287,11 +330,14 @@ class MotionService : Service(), Choreographer.FrameCallback {
                     // The no-setup link only knows whether it can switch screens once it has started.
                     session.early.enabled = settings.earlyWake && owner.canSwitchScreens
                     session.start(name)
+                    relaxed = false
+                    look()
                     Log.i(TAG, "states: $states, now ${name ?: "unknown"}")
                     hub.setStatus {
                         it.copy(
                             states = states.entries.sortedBy { e -> e.value }.joinToString { e -> "${e.key} ${e.value}" },
                             canSwitch = owner.canSwitchScreens && states.containsKey("OPENED"),
+                            canLightBoth = owner.canSwitchScreens && states.containsKey(BOTH_STATE),
                             earlyWake = when {
                                 !owner.canSwitchScreens -> "This phone doesn't let Foldate switch screens"
                                 states.containsKey("OPENED") -> "Ready (now ${name ?: "unknown"})"
@@ -308,15 +354,36 @@ class MotionService : Service(), Choreographer.FrameCallback {
         val at = now()
         handler.post {
             if (link !== owner) return@post
-            // Both can change at any moment (a fold may lock the phone), and a fold starts on an angle line.
-            session.coverAwake = isAwake()
-            session.veilAllowed = !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+            // All of it can change at any moment (a fold may lock the phone), and a fold starts on an angle line.
+            allow()
             session.onLine(line, at, actions)
+            takePicture()
             perform()
+            sense?.listen(session.wantsMotion)
             scheduleWake()
             kick()
         }
     }
+
+    /** What Foldate may do right now. */
+    private fun allow() {
+        val power = getSystemService(PowerManager::class.java)
+        session.coverAwake = power.isInteractive
+        session.veilAllowed = !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        session.bothAllowed = link.canSwitchScreens && coverWorks && !hot && !power.isPowerSaveMode
+        session.alwaysAllowed = watch?.allows(settings.always) ?: false
+    }
+
+    /** Something other than the hinge changed: see whether the always-on cover screen should come on or go off. */
+    private fun look() {
+        if (!::link.isInitialized) return
+        allow()
+        session.tickWake(now(), actions)
+        perform()
+        kick()
+    }
+
+    private val lookAgain = Runnable { look() }
 
     private fun disconnected(owner: PowerLink, why: String) {
         Log.i(TAG, "disconnected: $why")
@@ -325,6 +392,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
             // The bridge and the Shizuku helper reset the phone's state on their side when the connection drops.
             session.shutdown(now(), ArrayList())
             overlay?.detach()
+            cover?.detach()
             holdRotation(false)
         }
         hub.setStatus {
@@ -369,6 +437,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
         }
         val frame = session.frame(frameTimeNanos / 1_000_000, actions)
         perform()
+        sense?.listen(session.wantsMotion)
         val ov = overlay
         if (ov != null) {
             if (frame.attached && !ov.attached) {
@@ -381,6 +450,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
             }
             if (frame.attached) ov.show(frame, paletteFor(frame.look)) else if (ov.attached) ov.detach()
         }
+        showCover(frame)
         holdRotation(frame.holdRotation)
         if (frame.visible && lastFrameNanos != 0L) session.noteFrame((frameTimeNanos - lastFrameNanos) / 1_000_000)
         logChanges(frame)
@@ -389,11 +459,74 @@ class MotionService : Service(), Choreographer.FrameCallback {
         }
         lastFrameNanos = if (frame.visible) frameTimeNanos else 0L
 
-        val busy = frame.attached || session.early.pending || (session.early.active && !session.early.held)
+        val busy = frame.attached || session.early.pending || session.wantsMotion || session.early.wantsRest(now()) || (session.early.active && !session.early.held && !session.coverSteady)
         if (busy) choreographer?.postFrameCallback(this) else framing = false
+        if (relaxed != session.coverSteady) {
+            relaxed = session.coverSteady
+            link.relax(relaxed)
+        }
+        // The phone took the always-on cover screen away: ask again later.
+        val wait = session.early.stayAfter - now()
+        if (!busy && session.early.stay && !session.early.resting && wait > 0) {
+            handler.removeCallbacks(lookAgain)
+            handler.postDelayed(lookAgain, wait + 50)
+        }
         if (session.reportsVersion != publishedReports) {
             publishedReports = session.reportsVersion
             hub.setReports(session.reports)
+        }
+    }
+
+    /** The cover screen's own window, while both screens are lit. */
+    private fun showCover(frame: VeilFrame) {
+        val c = cover ?: return
+        if (!frame.coverLit) {
+            c.detach()
+            if (!session.early.pending) c.dropPicture()
+            return
+        }
+        if (!c.attached) {
+            val error = c.attach()
+            if (error != null) {
+                // Lit with nothing on it would be worse than off. Don't try again until the service restarts.
+                Log.w(TAG, "cover screen: $error")
+                coverWorks = false
+                session.coverFailed(now(), actions)
+                perform()
+                return
+            }
+            Log.i(TAG, "both screens: drawing on display ${c.displayId}")
+        }
+        c.show(settings.cover, frame.coverOpen, frame.coverLight, settings.always, frame.coverRest)
+    }
+
+    /** Which opening or fold the last app picture was asked for. */
+    private var pictured = false
+
+    /**
+     * For the "Your app" cover screen: one picture of the main screen, just before both screens are asked for. It
+     * stays in memory until this opening or fold is over. Only with that look chosen, and only with Foldate split
+     * screen on, which is what may take it.
+     */
+    private fun takePicture() {
+        // Never for the always-on cover screen, which shows nothing of the app in use.
+        val soon = session.early.both && !session.early.resting &&
+            (session.early.pending || actions.any { it == WakeAction.RequestBoth })
+        if (!soon) {
+            if (!session.early.lit) pictured = false
+            return
+        }
+        if (pictured || settings.cover.style != CoverStyle.APP) return
+        pictured = true
+        val folding = session.early.folding
+        val from = now()
+        cover?.dropPicture()
+        SplitAccess.running()?.picture { bitmap ->
+            handler.post {
+                Log.i(TAG, "app picture: ${if (bitmap == null) "none" else "${bitmap.width}x${bitmap.height}"}, ${now() - from} ms")
+                // Too late if the screens have already gone back to one.
+                if (bitmap != null && (session.early.lit || session.early.pending)) cover?.picture(bitmap, folding)
+            }
         }
     }
 
@@ -436,6 +569,14 @@ class MotionService : Service(), Choreographer.FrameCallback {
                 WakeAction.Request -> if (opened != null) {
                     l.run(DeviceStateCommand.Request(opened))
                     l.note("early wake: asked for OPENED")
+                }
+                WakeAction.RequestBoth -> session.states[BOTH_STATE]?.let { id ->
+                    l.run(DeviceStateCommand.Request(id))
+                    l.note("both screens: asked for $BOTH_STATE")
+                }
+                WakeAction.RequestCover -> session.states[COVER_STATE]?.let { id ->
+                    l.run(DeviceStateCommand.Request(id))
+                    l.note("both screens: asked for $COVER_STATE")
                 }
                 is WakeAction.Release -> {
                     l.run(DeviceStateCommand.Reset)

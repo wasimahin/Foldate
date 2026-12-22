@@ -153,6 +153,7 @@ class VeilOverlay(
         val look = frame.look
         v.progress = frame.progress
         v.speed = frame.speed
+        v.dim = frame.dim
         v.look = look
         v.palette = palette
         v.screenRadius = v.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
@@ -227,6 +228,7 @@ class VeilOverlay(
         var geometry: RevealGeometry? = null
         var blurOn = false
         var speed = 0f
+        var dim = 0f
         var screenRadius = 0f
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -249,6 +251,7 @@ class VeilOverlay(
             val g = geometry
             if (g != null && blurOn) synced?.draw(canvas)
             painter.draw(canvas, w, h, progress, look, palette, vertical(), speed, g, blurOn, screenRadius)
+            if (dim > 0f) canvas.drawColor(Color.argb((dim * 255).roundToInt().coerceIn(0, 255), 0, 0, 0))
         }
     }
 

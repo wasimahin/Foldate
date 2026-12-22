@@ -9,8 +9,9 @@
 ![Foldate, a free companion app for the Galaxy Z Fold 8, shown on a Fold in split screen with a map on the left and a music player on the right](docs/images/hero.png)
 
 Foldate is a free, open-source Android app for the Fold 8. It covers the jump between the cover screen and the inner
-screen with an animation that follows the hinge, lets you change just one half of a split screen with Side Home,
-and opens the apps you use together with one tap. No ads, no tracking, no account.
+screen with an animation that follows the hinge, puts the cover screen to use while the phone is open, lets you change
+just one half of a split screen with Side Home, and opens the apps you use together with one tap. No ads, no tracking,
+no account.
 
 > Foldate is an independent project. It isn't made, endorsed or supported by Samsung. Galaxy and Galaxy Z Fold are
 > trademarks of Samsung Electronics.
@@ -37,6 +38,17 @@ and opens the apps you use together with one tap. No ads, no tracking, no accoun
 
 ![The eight animations: Doors, Stretch, Curtain, Iris, Blinds, Seam light, Focus and Fade](docs/images/styles.png)
 
+**Cover: both screens at once**
+
+![The always-on cover screen with four looks: your photos behind a clock, a clock in three styles, GIFs, and a message](docs/images/cover.png)
+
+- **Always-on cover screen.** While the phone is open, the screen on its back can keep showing a clock, your pictures
+  as a slideshow, GIFs, a glow or a message. Choose the clock, the brightness and which way up it is. It steps aside
+  for the camera, battery saver and a hot phone. Off until you turn it on.
+- **Both screens stay lit while the phone moves**, on phones that allow it. Opening keeps the cover screen on until
+  the phone is fully open. Folding brings your app up on the cover screen before the phone shuts, and a small fold
+  leaves the inner screen alone. Choose what the cover screen shows meanwhile, and when your app moves.
+
 **Split: Side Home and app pairs**
 
 ![Side Home in three steps: swipe up the bar under one half of a split, tap an app in Side Home, and it opens in that half while the other app stays put](docs/images/side-home.png)
@@ -51,6 +63,12 @@ and opens the apps you use together with one tap. No ads, no tracking, no accoun
   ![Side Home from Quick Settings in three steps: tap the Side Home tile, your app moves over and Side Home opens beside it, then tap an app to fill that half](docs/images/side-home-tile.png)
 
 - From Side Home, go **Back**, make the other app **Full screen**, or **Swap** sides.
+- **Make Side Home yours:** a grid or a list, icon size, icons in a row, where the search bar goes and what's in the
+  dock. Show all your apps, hide some, or show only your picks in your own order. Put your own picture or colour
+  behind it, and save layouts to switch between.
+
+  ![Three customized Side Homes: your picture with only your picks, a simple list, and small icons with your own dock](docs/images/side-home-custom.png)
+
 - Don't want the bars? Turn off **Bars under each half** in the Split tab; the tile still works.
 - **App pairs:** save the apps you use together, then open both in split screen with one tap: from the Split tab,
   from Foldate's icon (touch and hold it) or from the pair's own icon on your home screen.
@@ -158,10 +176,13 @@ After you restart the phone, open Shizuku and tap **Start** again. Until you do,
 
 - Foldate collects nothing and has no analytics or account. Its only internet use is checking GitHub for updates.
   See [PRIVACY.md](PRIVACY.md).
-- **Side Home's accessibility service** reads where windows are and which app each belongs to, never what's in
-  them. It doesn't type, log or send anything. It listens only while the bars are on or the Side Home tile is in
-  Quick Settings, passes a tap on a bar on to the app under it, and acts only when you swipe up a bar or tap the
-  tile.
+- **Foldate's accessibility service** reads where windows are and which app each belongs to, for Side Home, never
+  what's in them. It doesn't type, log or send anything. Only if you choose the **Your app** cover screen does it take
+  a picture of the screen, at most one per opening or fold, kept in memory and never saved or sent. It listens only
+  while the bars are on or the Side Home tile is in Quick Settings, passes a tap on a bar on to the app under it, and
+  acts only when you swipe up a bar or tap the tile.
+- **Pictures you choose** for the cover screen or Side Home are copied into Foldate's private storage, never sent
+  anywhere, and deleted when you remove them.
 - For Early wake, Foldate runs the phone's screen-state command (`cmd device_state print-state`, `state <id>` and
   `state reset`). It only ever resets a request it made itself, remembers its request so it can clean up after a
   crash, and the phone cancels the request when you close it.
@@ -177,7 +198,20 @@ After you restart the phone, open Shizuku and tap **Start** again. Until you do,
 other recent Samsung foldables, but hinge timings differ. Reports are welcome.
 
 **Does it drain the battery?** No-setup mode listens to events Android already sends, and the animation only draws
-while the hinge moves. The Shizuku helper reads a filtered log, which costs very little.
+while the hinge moves. The Shizuku helper reads a filtered log, which costs very little. The always-on cover screen
+does use battery, because it keeps a second screen lit. A dark background and low brightness use the least, or
+choose **Only while charging**.
+
+**The screen goes dark for a moment when I fold.** Android turns both screens off while it moves your app from one to
+the other, and no app can remove that. Foldate starts the move while your hand is still closing the phone, so it's
+usually over by the time the phone is shut. A very fast fold can still beat it. **Cover > Opening and folding** sets
+when the move starts, or turn off **Light both screens** to have it as it was before.
+
+**I don't see the always-on cover screen.** Turn it on in the **Cover** tab, with **Fold animation** on in **Flow**.
+It shows only while the phone is open and unlocked. It goes off while any app uses a camera, in battery saver, when
+the phone is hot, and, with **Only while charging**, off the charger. If the phone takes the cover screen for something
+else, Foldate tries again after a while. If the **Cover** tab says your phone doesn't let apps light both screens, it
+can't work there.
 
 **Why does Foldate need "Display over other apps"?** The animation is drawn over whatever app you're opening.
 

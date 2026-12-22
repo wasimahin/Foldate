@@ -182,6 +182,80 @@ enum class WakeSpeed(val label: String, val delayMs: Long, val blurb: String) {
     CAREFUL("Careful", 150, "Waits 0.15 s, like version 0.2.0."),
 }
 
+/**
+ * With both screens lit: when a fold moves the app to the cover screen. The move turns both screens off for a moment, so
+ * it's made while the cover screen is still dark, and the cover screen then comes on once, with the app.
+ */
+enum class Handover(val label: String, val deg: Int, val blurb: String) {
+    EARLY("Half-way", 70, "The inner screen fades out and the app comes up on the cover screen while you're still closing the phone."),
+    LATE("Nearly shut", 45, "The inner screen stays on longer, and the app comes up on the cover screen about when the phone shuts."),
+    SHUT(
+        "Once shut", -1,
+        "The cover screen shows the look above while you fold. It then goes black for a moment after the phone shuts, before the app appears.",
+    ),
+}
+
+/** What the cover screen shows while both screens are lit. */
+enum class CoverStyle(val label: String, val blurb: String) {
+    APP("Your app", "A picture of the app you're in, blurring and growing into the inner screen as the phone opens"),
+    GLOW("Glow", "Soft lights that drift towards the hinge as the phone opens"),
+    COLOR("Color", "One plain color, dimming as the phone opens"),
+    DARK("Dark", "Fades to black as the phone opens, and back up as it shuts"),
+}
+
+/** How the cover screen looks while both screens are lit. The amounts are 0 to 1. */
+data class CoverLook(
+    val style: CoverStyle = CoverStyle.GLOW,
+    /** The glow's or the plain color; null takes the wallpaper's own. */
+    val color: Int? = null,
+    /** How blurred the app picture gets. */
+    val blur: Float = 0.6f,
+    /** How far it dims by the time the phone is open. */
+    val dim: Float = 0.65f,
+    /** The light along the hinge. */
+    val hinge: Float = 0.4f,
+    /** How much it moves with the hinge. */
+    val drift: Float = 0.5f,
+)
+
+/** What's behind everything else on the always-on cover screen. */
+enum class AlwaysBack(val label: String) { PICTURES("Pictures"), GLOW("Glow"), BLACK("Black") }
+
+enum class ClockFace(val label: String) { NONE("None"), LINE("One line"), STACKED("Stacked"), DIAL("Dial") }
+
+/** How long each picture stays. */
+enum class SlideEvery(val label: String, val ms: Long) {
+    TEN("10 s", 10_000),
+    THIRTY("30 s", 30_000),
+    MINUTE("1 min", 60_000),
+    FIVE("5 min", 300_000),
+    HOUR("1 hour", 3_600_000),
+}
+
+/** Which way up it is, for a phone standing on its side. */
+enum class AlwaysTurn(val label: String, val degrees: Int) { UP("Upright", 0), RIGHT("Right", 90), DOWN("Over", 180), LEFT("Left", 270) }
+
+/** The always-on cover screen: what the back of the phone shows for as long as it's open. */
+data class AlwaysLook(
+    val on: Boolean = false,
+    val back: AlwaysBack = AlwaysBack.GLOW,
+    /** The glow's color; null takes the wallpaper's own. */
+    val color: Int? = null,
+    /** File names in its [app.foldate.ui.PictureBox], in the order they're shown. GIFs and animated WebPs move. */
+    val pictures: List<String> = emptyList(),
+    val every: SlideEvery = SlideEvery.THIRTY,
+    /** Fill the screen, cutting off the edges, rather than showing the whole picture. */
+    val fill: Boolean = true,
+    val clock: ClockFace = ClockFace.STACKED,
+    val date: Boolean = true,
+    val battery: Boolean = false,
+    val message: String = "",
+    /** 0 to 1. */
+    val brightness: Float = 0.6f,
+    val turn: AlwaysTurn = AlwaysTurn.UP,
+    val chargingOnly: Boolean = false,
+)
+
 data class MotionSettings(
     val unfold: VeilLook = VeilLook(style = VeilStyle.DOORS, glass = true, edge = EdgeColor.Clear),
     val fold: VeilLook = VeilLook(style = VeilStyle.FOCUS),
@@ -196,6 +270,11 @@ data class MotionSettings(
     /** Ask One UI for the inner screen as soon as opening starts (Power mode). */
     val earlyWake: Boolean = true,
     val wakeSpeed: WakeSpeed = WakeSpeed.FAST,
+    /** Light both screens from the start of an opening or fold until it's complete, on phones that can. */
+    val bothScreens: Boolean = true,
+    val handover: Handover = Handover.EARLY,
+    val cover: CoverLook = CoverLook(),
+    val always: AlwaysLook = AlwaysLook(),
     /** Run the live animation service. */
     val live: Boolean = false,
     /** Animations the user made, newest last. */
@@ -231,6 +310,29 @@ class MotionSettingsStore(context: Context) {
             putString("rotationHold", next.rotationHold.name)
             putBoolean("earlyWake", next.earlyWake)
             putString("wakeSpeed", next.wakeSpeed.name)
+            putBoolean("bothScreens", next.bothScreens)
+            putString("handover", next.handover.name)
+            putString("cover.style", next.cover.style.name)
+            next.cover.color.let { if (it == null) remove("cover.color") else putInt("cover.color", it) }
+            putFloat("cover.blur", next.cover.blur)
+            putFloat("cover.dim", next.cover.dim)
+            putFloat("cover.hinge", next.cover.hinge)
+            putFloat("cover.drift", next.cover.drift)
+            next.always.let { a ->
+                putBoolean("always.on", a.on)
+                putString("always.back", a.back.name)
+                if (a.color == null) remove("always.color") else putInt("always.color", a.color)
+                putString("always.pictures", a.pictures.joinToString("\n"))
+                putString("always.every", a.every.name)
+                putBoolean("always.fill", a.fill)
+                putString("always.clock", a.clock.name)
+                putBoolean("always.date", a.date)
+                putBoolean("always.battery", a.battery)
+                putString("always.message", a.message)
+                putFloat("always.brightness", a.brightness)
+                putString("always.turn", a.turn.name)
+                putBoolean("always.chargingOnly", a.chargingOnly)
+            }
             putBoolean("live", next.live)
             putString("customs", CustomAnimation.encodeAll(next.customs))
         }
@@ -286,6 +388,31 @@ class MotionSettingsStore(context: Context) {
             rotationHold = enumOr(prefs.getString("rotationHold", null), d.rotationHold),
             earlyWake = prefs.getBoolean("earlyWake", d.earlyWake),
             wakeSpeed = enumOr(prefs.getString("wakeSpeed", null), d.wakeSpeed),
+            bothScreens = prefs.getBoolean("bothScreens", d.bothScreens),
+            handover = enumOr(prefs.getString("handover", null), d.handover),
+            cover = CoverLook(
+                style = enumOr(prefs.getString("cover.style", null), d.cover.style),
+                color = if (prefs.contains("cover.color")) prefs.getInt("cover.color", 0) else null,
+                blur = prefs.getFloat("cover.blur", d.cover.blur).coerceIn(0f, 1f),
+                dim = prefs.getFloat("cover.dim", d.cover.dim).coerceIn(0f, 1f),
+                hinge = prefs.getFloat("cover.hinge", d.cover.hinge).coerceIn(0f, 1f),
+                drift = prefs.getFloat("cover.drift", d.cover.drift).coerceIn(0f, 1f),
+            ),
+            always = AlwaysLook(
+                on = prefs.getBoolean("always.on", d.always.on),
+                back = enumOr(prefs.getString("always.back", null), d.always.back),
+                color = if (prefs.contains("always.color")) prefs.getInt("always.color", 0) else null,
+                pictures = prefs.getString("always.pictures", null).orEmpty().split('\n').filter { it.isNotBlank() },
+                every = enumOr(prefs.getString("always.every", null), d.always.every),
+                fill = prefs.getBoolean("always.fill", d.always.fill),
+                clock = enumOr(prefs.getString("always.clock", null), d.always.clock),
+                date = prefs.getBoolean("always.date", d.always.date),
+                battery = prefs.getBoolean("always.battery", d.always.battery),
+                message = prefs.getString("always.message", null).orEmpty(),
+                brightness = prefs.getFloat("always.brightness", d.always.brightness).coerceIn(0f, 1f),
+                turn = enumOr(prefs.getString("always.turn", null), d.always.turn),
+                chargingOnly = prefs.getBoolean("always.chargingOnly", d.always.chargingOnly),
+            ),
             live = prefs.getBoolean("live", d.live),
             customs = CustomAnimation.decodeAll(prefs.getString("customs", null)),
         )

@@ -6,24 +6,44 @@ import android.content.Context
 import android.graphics.Rect
 import android.view.View
 import android.view.WindowManager
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.core.graphics.drawable.toBitmap
+import app.foldate.ui.PictureBox
+import java.lang.ref.SoftReference
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The colours of your wallpaper, as Android shares them with every app (no permission needed): Side Home paints
@@ -53,32 +73,121 @@ data class WallpaperWash(val base: Color, val first: Color, val second: Color, v
             )
         }
 
+        /** The same light, made from one color the user chose. */
+        fun from(argb: Int): WallpaperWash {
+            val c = Color(argb)
+            return WallpaperWash(
+                base = lerp(Color.Black, c, 0.16f),
+                first = c.darken(0.18f),
+                second = c.darken(0.42f),
+                third = lerp(c, Color.White, 0.12f).darken(0.3f),
+            )
+        }
+
         private fun Color.darken(by: Float) = lerp(this, Color.Black, by)
     }
 }
+
+/**
+ * What's behind Side Home: a wash of colors, or the user's picture over it. [preview] is the small one in Foldate's
+ * settings, which stands for the left half.
+ */
+@Composable
+fun Backdrop(layout: SideLayout, preview: Boolean = false) {
+    Wash(layout.color.takeIf { layout.back == SideBack.COLORS }, preview)
+    if (layout.back == SideBack.PICTURE && layout.picture != null) Picture(layout, layout.picture, preview)
+}
+
+/** The user's picture. The wash shows until it has been read, and stays if it can't be. */
+@Composable
+private fun Picture(layout: SideLayout, name: String, preview: Boolean) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val display = remember {
+        runCatching { context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds }.getOrNull()
+    }
+    val image by produceState(SidePictures.ready(name), name) {
+        if (value == null) value = SidePictures.load(context, name, max(display?.width() ?: 0, display?.height() ?: 0).coerceIn(800, 2_600))
+    }
+    val shown by animateFloatAsState(if (image != null) 1f else 0f, tween(if (image != null) 160 else 0), label = "picture")
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val bitmap = image ?: return
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { origin = view.screenOrigin() }
+            .graphicsLayer {
+                alpha = shown
+                clip = true
+                val px = layout.blur * BLUR_MAX * size.minDimension
+                renderEffect = if (px < 0.5f) null else BlurEffect(px, px, TileMode.Clamp)
+            }
+            .drawBehind {
+                // The whole screen, or just this half.
+                val area = when {
+                    !layout.spread -> size
+                    preview || display == null -> Size(size.width * 2, size.height)
+                    else -> Size(display.width().toFloat(), display.height().toFloat())
+                }
+                val from = if (layout.spread && !preview) origin else Offset.Zero
+                val s = max(area.width / bitmap.width, area.height / bitmap.height)
+                val w = bitmap.width * s
+                val h = bitmap.height * s
+                drawImage(
+                    bitmap,
+                    dstOffset = IntOffset(((area.width - w) / 2 - from.x).roundToInt(), ((area.height - h) / 2 - from.y).roundToInt()),
+                    dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+                    filterQuality = FilterQuality.Medium,
+                )
+            },
+    )
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown }.background(Color.Black.copy(alpha = layout.dim * DIM_MAX)))
+}
+
+/** The last picture stays in memory while there's room, so Side Home opens with it already there. */
+private object SidePictures {
+    private var last: SoftReference<Pair<String, ImageBitmap>>? = null
+
+    @Synchronized
+    fun ready(name: String): ImageBitmap? = last?.get()?.takeIf { it.first == name }?.second
+
+    @Synchronized
+    private fun keep(name: String, image: ImageBitmap) {
+        last = SoftReference(name to image)
+    }
+
+    suspend fun load(context: Context, name: String, side: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+        runCatching { PictureBox(context, SideHomeSettings.PICTURES).load(name, side, side, fill = false)?.toBitmap()?.asImageBitmap() }
+            .getOrNull()?.also { keep(name, it) }
+    }
+}
+
+/** At most: this share of the shorter side. */
+private const val BLUR_MAX = 0.07f
+private const val DIM_MAX = 0.85f
 
 /**
  * The wash behind Side Home. It's laid out across the whole display, not just this window, so two Side Homes side
  * by side (or Side Home in either half) share one continuous backdrop, like a wallpaper would.
  */
 @Composable
-fun Backdrop(modifier: Modifier = Modifier) {
+private fun Wash(color: Int?, preview: Boolean) {
     val context = LocalContext.current
     val view = LocalView.current
-    val wash = remember { WallpaperWash.of(context) }
+    val wash = remember(color) { if (color == null) WallpaperWash.of(context) else WallpaperWash.from(color) }
     val display = remember {
         runCatching { context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds }.getOrNull()
             ?: Rect(0, 0, 1, 1)
     }
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(
-        modifier
+        Modifier
             .fillMaxSize()
-            .onGloballyPositioned { origin = view.screenOrigin() }
+            .onGloballyPositioned { if (!preview) origin = view.screenOrigin() }
             .drawBehind {
                 // Positions in display pixels, shifted into this window.
-                val w = display.width().toFloat()
-                val h = display.height().toFloat()
+                val w = if (preview) size.width * 2 else display.width().toFloat()
+                val h = if (preview) size.height else display.height().toFloat()
                 val reach = hypot(w, h)
                 fun at(fx: Float, fy: Float) = Offset(fx * w - origin.x, fy * h - origin.y)
                 drawRect(wash.base)

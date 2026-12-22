@@ -26,6 +26,16 @@ object FoldIcons {
         }
     }
 
+    /** Cover: a phone's cover screen, with a clock on it. */
+    val Cover: ImageVector by lazy {
+        line("Cover") {
+            roundRect(6f, 3f, 18f, 21f, 2.6f)
+            circle(12f, 11f, 3.2f)
+            moveTo(12f, 9.2f); lineTo(12f, 11f); lineTo(13.2f, 11.8f)
+            moveTo(10f, 17.5f); lineTo(14f, 17.5f)
+        }
+    }
+
     /** Split: two apps side by side. */
     val Split: ImageVector by lazy {
         line("Split") {

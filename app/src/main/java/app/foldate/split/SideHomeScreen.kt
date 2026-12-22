@@ -27,9 +27,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -63,6 +64,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -79,13 +85,15 @@ private val Ink = Color.White
 private val LabelShadow = Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 8f)
 
 /**
- * Side Home's screen: a wash of your wallpaper's colours ([Backdrop]), with a glass search bar at the top, the app
- * grid like a home screen, and a glass dock of suggestions at the bottom, within reach of your thumb.
+ * Side Home's screen, arranged by [layout]: by default a wash of your wallpaper's colours ([Backdrop]), with a glass
+ * search bar at the top, the app grid like a home screen, and a glass dock of suggestions at the bottom, within reach
+ * of your thumb. [preview] draws it small in Foldate's settings, clear of the system bars there.
  */
 @Composable
 fun SideHomeScreen(
     apps: Launchables,
     icons: IconCache,
+    layout: SideLayout,
     revealed: Boolean,
     suggestions: (installed: Set<String>) -> List<String>,
     suggestionsReady: Boolean,
@@ -97,15 +105,21 @@ fun SideHomeScreen(
     onBack: () -> Unit,
     onFullOther: () -> Unit,
     onSwap: () -> Unit,
+    preview: Boolean = false,
 ) {
     val all by produceState(apps.ready, apps) { value = apps.all() }
     var query by remember { mutableStateOf("") }
-    // The other half's app is already open beside this one, so it isn't offered here.
-    val shown = remember(all, query) { Launchables.search(all.orEmpty().filter { it.pkg != other }, query) }
+    // The other half's app is already open beside this one, so it isn't offered here. Searching looks through all apps.
+    val shown = remember(all, query, layout) {
+        val here = all.orEmpty().filter { it.pkg != other }
+        if (query.isBlank()) layout.apps(here) else Launchables.search(here, query)
+    }
     val byPkg = remember(all) { all.orEmpty().associateBy { it.pkg } }
     // Not the app Back brings back: it has its own button.
-    val dock = remember(all, suggestionsReady) {
-        if (suggestionsReady) suggestions(byPkg.keys - setOfNotNull(previous)).mapNotNull { byPkg[it] } else emptyList()
+    val dock = remember(all, suggestionsReady, layout) {
+        layout.dockFrom(all.orEmpty().filter { it.pkg != other }) {
+            if (suggestionsReady) suggestions(byPkg.keys - setOfNotNull(previous)).mapNotNull { byPkg[it] } else emptyList()
+        }
     }
     val focus = LocalFocusManager.current
 
@@ -118,28 +132,33 @@ fun SideHomeScreen(
             .graphicsLayer { alpha = appear }
             .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } },
     ) {
-        Backdrop()
+        Backdrop(layout, preview)
         // A soft shade top and bottom, so the search bar and dock sit on something calm.
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.22f), 0.25f to Color.Transparent, 0.75f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.3f))))
         Column(
             Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .then(if (preview) Modifier.padding(vertical = 24.dp) else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
                 .padding(horizontal = 20.dp),
         ) {
             Spacer(Modifier.height(10.dp))
-            SearchBar(query, onChange = { query = it }, onGo = { shown.firstOrNull()?.let(onOpen) })
+            val search = @Composable { SearchBar(query, onChange = { query = it }, onGo = { shown.firstOrNull()?.let(onOpen) }) }
+            if (layout.search == SidePlace.TOP) search()
             Actions(previous, other, canSwap, canFullScreen, icons, onBack, onFullOther, onSwap)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                AppGrid(shown, icons, revealed, onOpen)
+                if (layout.arrange == SideArrange.LIST) AppList(shown, layout, icons, revealed, onOpen) else AppGrid(shown, layout, icons, revealed, onOpen)
                 if (all != null && shown.isEmpty()) {
                     Text(
-                        "No apps called “${query.trim()}”",
+                        if (query.isBlank()) "No apps chosen yet. Pick them in Foldate, under Split." else "No apps called “${query.trim()}”",
                         color = Ink.copy(alpha = 0.85f),
                         style = TextStyle(fontSize = 15.sp, shadow = LabelShadow),
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp),
                     )
                 }
+            }
+            if (layout.search == SidePlace.BOTTOM) {
+                search()
+                Spacer(Modifier.height(12.dp))
             }
             AnimatedVisibility(dock.isNotEmpty() && query.isBlank(), enter = fadeIn(), exit = fadeOut()) {
                 Dock(dock, icons, revealed, onOpen)
@@ -238,10 +257,10 @@ private fun Chip(text: String, leadingApp: String?, icon: ImageVector, icons: Ic
 }
 
 @Composable
-private fun AppGrid(apps: List<Launchable>, icons: IconCache, revealed: Boolean, onOpen: (Launchable) -> Unit) {
+private fun AppGrid(apps: List<Launchable>, layout: SideLayout, icons: IconCache, revealed: Boolean, onOpen: (Launchable) -> Unit) {
     val state = rememberLazyGridState()
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(86.dp),
+        columns = if (layout.columns > 0) GridCells.Fixed(layout.columns) else GridCells.Adaptive((layout.icons.dp + 28).dp),
         state = state,
         contentPadding = PaddingValues(top = 18.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -249,7 +268,53 @@ private fun AppGrid(apps: List<Launchable>, icons: IconCache, revealed: Boolean,
     ) {
         itemsIndexed(apps, key = { _, a -> a.pkg }) { i, app ->
             Rise(i, revealed) {
-                AppTile(app, icons, 58.dp, showLabel = true) { onOpen(app) }
+                AppTile(app, icons, layout.icons.dp.dp, showLabel = layout.labels, Modifier.fillMaxWidth()) { onOpen(app) }
+            }
+        }
+    }
+}
+
+/** One app to a line, for picking by name. */
+@Composable
+private fun AppList(apps: List<Launchable>, layout: SideLayout, icons: IconCache, revealed: Boolean, onOpen: (Launchable) -> Unit) {
+    LazyColumn(contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp), modifier = Modifier.fillMaxSize().fadeEdges()) {
+        itemsIndexed(apps, key = { _, a -> a.pkg }) { i, app ->
+            Rise(i, revealed) {
+                var pressed by remember { mutableStateOf(false) }
+                val lit by animateFloatAsState(if (pressed) 0.16f else 0f, tween(120), label = "row")
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = lit))
+                        .pointerInput(app.pkg) {
+                            detectTapGestures(
+                                onPress = {
+                                    pressed = true
+                                    tryAwaitRelease()
+                                    pressed = false
+                                },
+                                onTap = { onOpen(app) },
+                            )
+                        }
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            contentDescription = app.label
+                            onClick { onOpen(app); true }
+                        }
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    AppIcon(app.pkg, icons, (layout.icons.dp * 0.8f).dp)
+                    Text(
+                        app.label,
+                        color = Ink,
+                        style = TextStyle(fontSize = (13 + layout.icons.dp / 18).sp, shadow = LabelShadow),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -300,12 +365,18 @@ private fun Dock(apps: List<Launchable>, icons: IconCache, revealed: Boolean, on
 }
 
 @Composable
-private fun AppTile(app: Launchable, icons: IconCache, size: Dp, showLabel: Boolean, onClick: () -> Unit) {
+private fun AppTile(
+    app: Launchable, icons: IconCache, size: Dp, showLabel: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit,
+) {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = 0.55f, stiffness = 800f), label = "press")
     Column(
-        Modifier
-            .width(if (showLabel) 86.dp else size)
+        modifier
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = app.label
+                onClick { onClick(); true }
+            }
             .pointerInput(app.pkg) {
                 detectTapGestures(
                     onPress = {

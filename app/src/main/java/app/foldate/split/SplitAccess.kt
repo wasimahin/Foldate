@@ -11,6 +11,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -25,6 +26,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -53,7 +55,7 @@ import java.lang.ref.WeakReference
  * What Side Home needs. Turned on in Android's Accessibility settings, this service:
  *
  * - reads which app is on screen, or where a split's halves are, from the window list (window positions and the
- *   package name each belongs to; never what's in them);
+ *   package name each belongs to; never what's in them, except the one picture [picture] takes when asked);
  * - draws a bar under each half of a split ([SideBars]) and passes a tap on a bar on to the app beneath;
  * - when you swipe up a bar, or tap the Side Home tile, puts Side Home into that half or beside that app
  *   ([SideHop], or by dropping it there like an app dragged from the taskbar);
@@ -119,6 +121,40 @@ class SplitAccess : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
+
+    /**
+     * One picture of the main screen, for the cover screen's "Your app" look, which is off unless chosen. [done] gets
+     * null when there's none to show: Android refused, or the app hides itself from screenshots and came out black.
+     * It's only handed back, never written anywhere.
+     */
+    fun picture(done: (Bitmap?) -> Unit) {
+        val callback = object : TakeScreenshotCallback {
+            override fun onSuccess(screenshot: ScreenshotResult) {
+                val buffer = screenshot.hardwareBuffer
+                val bitmap = runCatching { Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace) }.getOrNull()
+                buffer.close()
+                done(bitmap?.takeUnless(::allBlack))
+            }
+
+            override fun onFailure(errorCode: Int) {
+                Log.i(TAG, "picture refused: $errorCode")
+                done(null)
+            }
+        }
+        runCatching { takeScreenshot(Display.DEFAULT_DISPLAY, { background.post(it) }, callback) }.onFailure { done(null) }
+    }
+
+    /** Looks at a grid of points only. */
+    private fun allBlack(bitmap: Bitmap): Boolean {
+        val copy = bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return true
+        val black = (1 until BLACK_GRID).all { y ->
+            (1 until BLACK_GRID).all { x ->
+                copy.getPixel(copy.width * x / BLACK_GRID, copy.height * y / BLACK_GRID) and 0xFFFFFF == 0
+            }
+        }
+        copy.recycle()
+        return black
+    }
 
     override fun onUnbind(intent: Intent?): Boolean {
         shutDown()
@@ -608,6 +644,7 @@ class SplitAccess : AccessibilityService() {
         private const val HOMES_STALE_MS = 60_000L
         private const val SYSTEM_UI = "com.android.systemui"
         private const val HOP_MISSES_TO_SWITCH = 2
+        private const val BLACK_GRID = 24
         private const val TAP_MS = 40L
         private const val DOUBLE_TAP_GAP_MS = 120L
         private const val PRESS_MS = 60L

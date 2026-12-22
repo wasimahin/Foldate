@@ -189,11 +189,13 @@ class PreviewRig(settings: MotionSettings) {
         actions.clear()
         for (a in todo) {
             when (a) {
-                WakeAction.Request -> {
+                WakeAction.Request, WakeAction.RequestBoth -> {
                     override = true
                     commit("OPENED", now)
                     switchTo(true, now)
                 }
+                // The preview has no second screen, so it never lights both.
+                WakeAction.RequestCover -> Unit
                 is WakeAction.Release -> {
                     override = false
                     if (base != "OPENED" && base != "CLOSED") {

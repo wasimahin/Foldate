@@ -768,7 +768,7 @@ private fun MaterialSection(look: VeilLook, onChange: (VeilLook) -> Unit) {
 }
 
 @Composable
-private fun SwatchBlock(title: String, content: @Composable () -> Unit) {
+internal fun SwatchBlock(title: String, content: @Composable () -> Unit) {
     Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
@@ -809,11 +809,11 @@ private fun EdgePicker(edge: EdgeColor, themeGlow: Int, onPick: (EdgeColor) -> U
     }
 }
 
-private enum class SwatchKind { COLOR, CLEAR, NONE, RAINBOW }
+internal enum class SwatchKind { COLOR, CLEAR, NONE, RAINBOW }
 
 /** A round color to pick, with its name under it. */
 @Composable
-private fun Swatch(label: String, color: Color?, selected: Boolean, kind: SwatchKind = SwatchKind.COLOR, onClick: () -> Unit) {
+internal fun Swatch(label: String, color: Color?, selected: Boolean, kind: SwatchKind = SwatchKind.COLOR, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val ring by animateColorAsState(if (selected) c.primary else Color.Transparent, tween(180), label = "swatch")
     val fill = when (kind) {
@@ -967,7 +967,7 @@ private fun newCustomId(): String = "c" + System.currentTimeMillis().toString(36
 
 /** Hue, saturation and brightness bars for a custom edge color. */
 @Composable
-private fun HsvPicker(argb: Int, onChange: (Int) -> Unit) {
+internal fun HsvPicker(argb: Int, onChange: (Int) -> Unit) {
     val start = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(argb, it) } }
     var hue by remember { mutableFloatStateOf(start[0].coerceIn(0f, 359.9f)) }
     var sat by remember { mutableFloatStateOf(start[1]) }
@@ -1310,9 +1310,8 @@ private fun ActivitySection(hub: MotionHub) {
 
 private val HUES = listOf(0f, 60f, 120f, 180f, 240f, 300f, 359.9f).map { Color.hsv(it, 1f, 1f) }
 
-/** The Fold 8's inner screen, 2448 × 1848, and cover screen, 1248 × 1972. */
+/** The Fold 8's inner screen, 2448 × 1848. */
 private const val INNER_ASPECT = 2448f / 1848f
-private const val COVER_ASPECT = 1248f / 1972f
 
 /** The Fold 8's screens' widths in pixels, as shown in the preview (inner landscape, cover upright). */
 private const val REAL_INNER_WIDTH = 2448f

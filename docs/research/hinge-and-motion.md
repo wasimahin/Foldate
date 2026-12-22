@@ -92,7 +92,8 @@ The shell user holds `CONTROL_DEVICE_STATE`, so with Shizuku Foldate can overrul
 - Cancel: `adb shell cmd device_state state reset` (exact syntax to confirm in Phase 0)
 - Foldate must reset any request on start, and never ship early wake without the watchdog and a unit-tested planner.
 
-**Keeping the inner panel always on** is technically possible through concurrent-display states, but it costs battery all day and fights One UI. Early wake gets nearly all of the benefit, so Foldate won't offer always-on.
+**Keeping the inner panel always on** is technically possible through concurrent-display states, but it costs battery all day and fights One UI. Early wake gets nearly all of the benefit, so Foldate won't offer always-on. (Lighting both only *while the phone
+moves* is another matter: see [Both screens lit](#both-screens-lit-2026-12-21).)
 
 ## 4. Animation boost: animate every gap
 
@@ -360,3 +361,126 @@ thick glass bends the light. So now:
   inside it, and a faint cool/warm fringe at the rim. With a **Colorless** edge the light is white; with a colored
   edge it's tinted half way.
 - Unfolding now defaults to glass Doors with a colorless edge.
+
+## Both screens lit (2026-12-21)
+
+Goal: the cover and inner screens both stay lit from the start of an opening or fold until the phone is completely
+open or shut.
+
+**What the Fold 8 offers** (SM-F971U1, One UI 9.0, SDK 37; `cmd device_state print-states`, `dumpsys display`):
+
+| State | Main display (0) | Second display (1) |
+|---|---|---|
+| `CLOSED` 0, `TENT` 1 | cover | inner, off |
+| `HALF_OPENED` 2, `OPENED` 3 | inner | cover, off |
+| `CONCURRENT_INNER_DEFAULT` 4 | inner | cover, **on** |
+| `CONCURRENT_OUTER_DEFAULT` 5 | cover | inner, **on** |
+
+The second display is lit but empty, not a mirror: nothing shows there unless something draws on it. State 4 is
+marked `cancel_when_requester_not_on_top`; asked for over adb it held for the 0.8 s tested, and Foldate falls back if
+it's taken away. The ids differ by model, so they're read by name.
+
+**Switches, timed from the phone's log** with the phone lying closed (one run each; the log's own power events, not
+light measured from the panels):
+
+| Switch | What went off | Notes |
+|---|---|---|
+| 0 → 5 | nothing | the inner panel is on about 0.02 s after the commit, plus about 0.15 s to power up |
+| 3 → 4 | nothing | the cover panel comes on the same way; the inner screen doesn't blink |
+| 4 → 3 | the cover only | the inner screen doesn't blink |
+| 5 ↔ 4 | **both** | both panels go dark, main screen back about 0.35 s after asking |
+| 0 → 3 | the cover | about 0.3 s, as with Early wake today |
+
+So the main screen can't change panels without both going dark for a moment. Opening asks for state 4 in place of
+`OPENED`, and a fold asks for it at the first sample below flat.
+
+**First real test (2026-12-21, no-setup mode, 5 openings and 5 folds, all with both screens lit):** an app overlay does
+draw on display 1.
+
+| End of the movement | What went off | How long |
+|---|---|---|
+| Opening starts, 0 → 1 → 4 | both, then the cover, then the inner | inner back 0.33-0.5 s after asking |
+| Fully open, 4 → 3 | the cover only | the inner screen doesn't blink |
+| Shut, 4 → 0 | **both** | cover back 0.35-0.44 s after `CLOSED` |
+
+The owner saw the last one as the screen going black for a second after shutting, and found the plain wallpaper wash too
+little to look at. No trouble with locking.
+
+**Second real test (no-setup mode, 4 openings and 4 folds): handing over from state 4.** The dark moment can't be
+removed, but it can be moved, and 5 → 0 leaves the main screen on. So a fold went 3 → 4 → 5 → 0, asking for state 5 at
+60°, or without the exact angle at the public sensor's 0. That was too late, and lighting the cover screen first made it
+worse to look at: it was lit, went off for the move, and came back with the app.
+
+| Fold | Asked for 5 | Cover screen back |
+|---|---|---|
+| 1 | 540 ms before `CLOSED` | 0.42 s after asking, before the shut |
+| 2 | 350 ms before `CLOSED` | 0.60 s after asking, 0.24 s after the shut |
+| 3, 4 | never (12° came 45 and 199 ms before `CLOSED`) | 0.37 and 0.49 s after the shut |
+
+The owner: "the screen should not shut again before starting again with the app".
+
+**Straight from the inner screen (3 → 5).** Timed once with the phone lying shut: the inner screen went off, and the
+cover screen was on, with the app drawn, 0.2 s after asking. It was dark until then, so it comes on once. A fold now
+asks for nothing until the handover: the inner screen fades to black, the main screen moves, and the app clears on the
+cover screen within about 0.3 s. `CLOSED` then only turns the inner panel off. The price is that the cover screen shows
+nothing during the first part of a fold. "Once shut" keeps the old way: the chosen look during the fold, and a dark
+moment after it.
+
+**Third real test (not recorded): better, but the cover screen could still be dark after a full fold.** The move takes
+longer in a real fold than with the phone lying shut: 0.41 and 0.58 s in the second test, because the system waits for
+the app to redraw at its new size. This build waits up to 0.5 s before asking, and for the motion sensors to agree.
+
+**Fourth real test (not recorded): moving right away was worse, and is undone.** It asked for state 5 as soon as the fold
+was noticed (the public sensor's 90) and ran the animation over the app on the cover screen until the shut. The owner:
+"it just got worse". Asked what: folding the phone just a little already turned the inner screen off. Two bugs
+came up while rehearsing it, fixed since: a fold within 2.5 s of a locked opening went unnoticed, and an estimate that drops
+back during an opening could look like a fold.
+
+**So a handover needs proof that the phone has closed, and a quick fold hands over sooner.** The sensors now say how far the
+phone has moved, not only whether it's moving: the gyroscope's turn added up since the fold was noticed, and the net change in the
+magnetic field. Without the exact angle, nothing is handed over, and the inner screen never goes fully dark, until the turn
+reaches 20° or the field has changed by 40 µT more than turning in the earth's own field (65 µT) explains. With that
+proof the wait is 0.12-0.35 s (it was 0.15-0.5 s), and 0.06 s for a quick fold: 12° turned already, and at the present speed another
+34° within 0.25 s. In simulated folds of 0.6-2.8 s, with the half that has the sensors making 5-100% of the movement, the
+app moves 0.14-0.76 s after the fold is noticed and 0.27-2.3 s before the shut, and at least 0.6 s before it in every fold of 1.3 s or
+more. The move itself takes 0.41-0.58 s, so only the very quickest folds can still end with a dark moment. Folds that
+stop at 120°, 115° or 110° never turn the inner screen off. **Used on the owner's Fold 8 on December 21, 2026, and it felt right, but wasn't measured there;** the limits are
+first guesses. The activity report on the phone now says when and why each fold handed over, and how long before the shut.
+
+**The always-on cover screen** rests in state 4 while the phone is open: the main screen stays on the inner panel and an
+overlay draws on display 1. 3 → 4 and 4 → 3 don't blink the inner screen, so coming and going shows only on the cover. Before
+a fold's handover it fades out. If One UI takes the state away it waits 20 s before asking again, doubling up to 10 minutes.
+It stands aside while any camera is in use, in battery saver, when the phone is hot, and while it's locked. Still to find
+out on the phone: whether One UI lets state 4 last for hours, and what it costs in battery.
+
+**When, without the exact angle.** One UI's drop to `TENT` below 80° never reaches apps (its state stays `OPENED`), and
+the paced estimate runs on when the hand stops, which would take the app away in Flex mode. So "Half-way" uses three
+signals together: the public sensor's 90 (at 107-146°) starts the fold, the handover comes when the estimate reaches 90°
+or 0.35 s later at the latest, and the phone has to have closed some way (above) and be moving at that moment. Moving means the gyroscope reads 0.25
+rad/s or more, or the magnetometer changes by 45 µT/s or more (the other half's magnets going past, for a hand that
+holds this half still). These limits are first guesses. Still for 0.45 s: the fold is treated as stopped, the picture
+clears and nothing is asked for until the sensor's 0. Handed over and then still for 0.8 s without shutting: the inner
+screen comes back. The sensors are on only during a fold. In the second test `CLOSED` came 1.1-2.1 s after 90°.
+
+Resetting from 3 to 0 put the phone to sleep (`device_folded`) although `fold_lock_behavior_setting` read
+`stay_awake_on_fold_key`; 5 to 0 and 4 to 0 didn't.
+
+**While folding, One UI's policy says `TENT` below 80° but never commits it,** so the inner screen stays the main one
+until the lid switch. Letting go of a request there may or may not follow the policy, so a rest below 80° asks for
+`OPENED` instead of letting go.
+
+**Letting go:** fully open (165°, after a 0.18 s fade), shut, a rest (only the cover goes dark), screen off, no
+answer in 0.4 s, taken away by One UI, nothing to draw with, and the 4 s watchdog. It isn't tried in battery saver,
+when the phone is hot, or while it's locked. Replaying the recorded folds, it lit both screens 39 times and let go
+every time by reaching fully open or shut.
+
+**What the cover shows** is a setting. The one closest to the iPhone Duo is a picture of the app, sharp where an opening
+starts, then blurring and growing out of the hinge. It's one `AccessibilityService.takeScreenshot` per opening (and
+per fold with "Once shut"), only with that look chosen. The other looks (a glow, a color, dark) need no picture.
+
+**How the iPhone Duo does it.** Apple says only that its display engine drives both displays at once and that they share an
+aspect ratio, so content scales in proportion ([Apple](https://apple.com/newsroom/2026/09/apple-unveils-iphone-duo/)).
+In Apple's simulator the system covers the change with a blurred snapshot of the app
+([FoldHunt](https://foldhunt.com/guides/iphone-duo-animation/)). A Fold 8 recreation is two screenshots with a blur, set
+by the hinge angle ([9to5Google](https://9to5google.com/2026/09/10/iphone-duo-unfold-animation-recreated-for-galaxy-z-fold-8/)).
+No source gives angles or timings.

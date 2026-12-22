@@ -15,7 +15,9 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.foldate.FoldateApp
 import kotlinx.coroutines.delay
@@ -63,9 +65,11 @@ class SideHomeActivity : ComponentActivity() {
         // The divider's own controls, through Foldate's accessibility service.
         val divider = other != null && SplitAccess.running() != null
         setContent {
+            val layout by container.sideHome.layout.collectAsStateWithLifecycle()
             SideHomeScreen(
                 apps = container.launchables,
                 icons = container.iconCache,
+                layout = layout,
                 revealed = revealed.value,
                 suggestions = { installed ->
                     SideHistory.suggest(

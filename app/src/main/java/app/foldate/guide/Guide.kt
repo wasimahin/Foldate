@@ -499,6 +499,8 @@ private fun DoneStep(container: AppContainer) {
     Section(title = "Where things are") {
         SettingRow("Flow", subtitle = "The fold animation: on and off, its look, and its speed", icon = FoldIcons.Flow)
         RowDivider(64.dp)
+        SettingRow("Cover", subtitle = "What the cover screen shows while the phone is open, and as it opens and folds", icon = FoldIcons.Cover)
+        RowDivider(64.dp)
         SettingRow("Split", subtitle = "Side Home, app pairs, and tips for One UI's own split screen", icon = FoldIcons.Split)
         RowDivider(64.dp)
         SettingRow("About", subtitle = "Updates from GitHub, privacy, and this guide again", icon = FoldIcons.Info)

@@ -22,6 +22,38 @@ class SideHomeSettings(context: Context) {
     private val _state = MutableStateFlow(SideHomeState(tile = prefs.getBoolean(TILE, false), bars = prefs.getBoolean(BARS, true)))
     val state: StateFlow<SideHomeState> = _state.asStateFlow()
 
+    /** How Side Home looks and what's in it. */
+    private val _layout = MutableStateFlow(SideLayout.decode(prefs.getString(LAYOUT, null)) ?: SideLayout())
+    val layout: StateFlow<SideLayout> = _layout.asStateFlow()
+
+    /** Layouts the user saved under a name, oldest first. */
+    private val _saved = MutableStateFlow(prefs.getString(SAVED, null).orEmpty().lines().mapNotNull { SideLayout.decode(it) })
+    val saved: StateFlow<List<SideLayout>> = _saved.asStateFlow()
+
+    fun setLayout(next: SideLayout) {
+        if (next == _layout.value) return
+        _layout.value = next
+        prefs.edit { putString(LAYOUT, next.encode()) }
+    }
+
+    /** Saves the current layout as [name], replacing one of that name. */
+    fun saveAs(name: String) {
+        val named = _layout.value.copy(name = name.trim())
+        if (named.name.isEmpty()) return
+        setLayout(named)
+        setSaved(_saved.value.filter { it.name != named.name } + named)
+    }
+
+    fun forget(name: String) = setSaved(_saved.value.filter { it.name != name })
+
+    private fun setSaved(next: List<SideLayout>) {
+        _saved.value = next
+        prefs.edit { putString(SAVED, next.joinToString("\n") { it.encode() }) }
+    }
+
+    /** Every picture the current or a saved layout uses. */
+    fun picturesInUse(): Set<String> = (_saved.value + _layout.value).mapNotNull { it.picture }.toSet()
+
     init {
         // Settings of the swipe handles, which are gone.
         if (prefs.contains(OLD_SWIPE) || prefs.contains(OLD_FULL_SCREEN)) prefs.edit { remove(OLD_SWIPE); remove(OLD_FULL_SCREEN) }
@@ -45,11 +77,15 @@ class SideHomeSettings(context: Context) {
             ?: SplitAccess.Placement.HOP
         set(v) = prefs.edit { putString(PLACEMENT, v.name) }
 
-    private companion object {
-        const val TILE = "tile"
-        const val BARS = "bars"
-        const val PLACEMENT = "placement"
-        const val OLD_SWIPE = "swipe"
-        const val OLD_FULL_SCREEN = "full_screen"
+    companion object {
+        /** Where Side Home's pictures are kept ([app.foldate.ui.PictureBox]). */
+        const val PICTURES = "side"
+        private const val LAYOUT = "layout"
+        private const val SAVED = "layouts"
+        private const val TILE = "tile"
+        private const val BARS = "bars"
+        private const val PLACEMENT = "placement"
+        private const val OLD_SWIPE = "swipe"
+        private const val OLD_FULL_SCREEN = "full_screen"
     }
 }

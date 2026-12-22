@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import app.foldate.motion.CoverTab
 import app.foldate.motion.CustomAnimation
 import app.foldate.motion.EdgeColor
 import app.foldate.motion.FlowTab
@@ -178,6 +179,7 @@ class MainActivity : ComponentActivity() {
 /** The app's places. On the cover screen they're a bar along the bottom; on the inner screen, a rail down the side. */
 private enum class Dest(val title: String, val icon: ImageVector) {
     FLOW("Flow", FoldIcons.Flow),
+    COVER("Cover", FoldIcons.Cover),
     SPLIT("Split", FoldIcons.Split),
     ABOUT("About", FoldIcons.Info),
 }
@@ -222,6 +224,7 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
         Crossfade(dest, animationSpec = tween(200), label = "page") { d ->
             when (d) {
                 Dest.FLOW.name -> FlowTab(container.motion, wide)
+                Dest.COVER.name -> CoverTab(container.motion, wide)
                 Dest.SPLIT.name -> SplitScreen(container.pairs, container.launchables, container.iconCache, container.sideHome)
                 Dest.ABOUT.name -> AboutScreen(container.updater, onGuide = { guide = true })
                 else -> dev.getOrNull(d.removePrefix("dev").toIntOrNull() ?: -1)?.content?.invoke()
