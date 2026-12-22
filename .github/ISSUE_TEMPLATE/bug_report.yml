@@ -10,15 +10,15 @@ body:
     attributes:
       label: Phone
       description: Settings > About phone > Model name and Model number
-      placeholder: Galaxy Z Fold 8, SM-F971B
+      placeholder: Your phone's name and model number
     validations:
       required: true
   - type: input
     id: oneui
     attributes:
-      label: One UI and Android version
+      label: Android version (and One UI version, on a Samsung phone)
       description: Settings > About phone > Software information
-      placeholder: One UI 9.0, Android 17
+      placeholder: Android 17
     validations:
       required: true
   - type: input

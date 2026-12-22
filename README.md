@@ -1,25 +1,25 @@
 # Foldate
 
-**Smooths the rough edges of the Samsung Galaxy Z Fold 8 and Z Fold 8 Ultra.**
+**Smooths the rough edges of your foldable phone.**
 
-<a href="https://github.com/wasimahin/Foldate/releases"><img src="docs/images/download.png" width="300" alt="Download Foldate for the Galaxy Z Fold 8"></a>
+<a href="https://github.com/wasimahin/Foldate/releases"><img src="docs/images/download.png" width="258" alt="Download Foldate"></a>
 
-Free, in beta. Tap the button on your Fold, scroll down to **Assets**, and tap **Foldate-….apk**. New to this? See
-the [install steps](#install).
+For Android foldables. Free, in beta. Tap the button on your phone, scroll down to **Assets**, and tap
+**Foldate-….apk**. New to this? See the [install steps](#install).
 
 [![Build](https://github.com/wasimahin/Foldate/actions/workflows/ci.yml/badge.svg)](https://github.com/wasimahin/Foldate/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/wasimahin/Foldate?include_prereleases&sort=semver)](https://github.com/wasimahin/Foldate/releases)
 [![Licence: GPL v3](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 
-![Foldate, a free companion app for the Galaxy Z Fold 8, shown on a Fold in split screen with a map on the left and a music player on the right](docs/images/hero.png)
+![Foldate, a free companion app for foldable phones, shown on a foldable in split screen with a map on the left and a music player on the right](docs/images/hero.png)
 
-Foldate is a free, open-source Android app for the Fold 8. It covers the jump between the cover screen and the inner
+Foldate is a free, open-source Android app for foldable phones. It covers the jump between the cover screen and the inner
 screen with an animation that follows the hinge, puts the cover screen to use while the phone is open, lets you change
 just one half of a split screen with Side Home, and opens the apps you use together with one tap. No ads, no tracking,
 no account.
 
-> Foldate is an independent project. It isn't made, endorsed or supported by Samsung. Galaxy and Galaxy Z Fold are
-> trademarks of Samsung Electronics.
+> Foldate is an independent project. It isn't made, endorsed or supported by Samsung or any other phone maker.
+> Product names belong to their owners.
 
 **Contents:** [What it does](#what-it-does) · [Install](#install) · [First run](#first-run) ·
 [Updates](#updates) · [Shizuku boost](#the-shizuku-boost-optional) · [Privacy and safety](#privacy-and-safety) ·
@@ -79,7 +79,7 @@ no account.
 - Don't want the bars? Turn off **Bars under each half** in the Split tab; the tile still works.
 - **App pairs:** save the apps you use together, then open both in split screen with one tap: from the Split tab,
   from Foldate's icon (touch and hold it) or from the pair's own icon on your home screen.
-- Tips for One UI's own split screen, including the gestures that are off on new phones and **Multi window for all
+- On Samsung phones, tips for One UI's own split screen, including the gestures that are off on new phones and **Multi window for all
   apps** for apps that refuse split screen.
 
 ![App pairs: tap a pair's icon on your home screen and both apps open in split screen](docs/images/app-pairs.png)
@@ -94,9 +94,9 @@ Foldate isn't on the Play Store yet. You install it from this page, once; after 
 
 1. **Download.** On your phone, open the [latest release](https://github.com/wasimahin/Foldate/releases) and tap
    `Foldate-<version>.apk` under **Assets**.
-2. **Allow the install.** Open the file from your notifications or **My Files > Downloads**. Android asks whether
-   your browser (or My Files) may install apps: allow it, go back, and tap **Install**.
-3. **If Samsung blocks it.** **Auto Blocker** (Settings > Security and privacy > Auto Blocker) stops installs from
+2. **Allow the install.** Open the file from your notifications or your files app. Android asks whether
+   that app may install apps: allow it, go back, and tap **Install**.
+3. **If a Samsung phone blocks it.** **Auto Blocker** (Settings > Security and privacy > Auto Blocker) stops installs from
    outside the Galaxy Store and Play Store while it's on. Turn it off, install Foldate, and turn it back on.
 4. **If Play Protect warns you.** It may say it doesn't recognise the app, because it's new and not from the Play
    Store. Choose to install anyway (it may be under **More details**). To check the file first, compare its
@@ -173,8 +173,9 @@ Foldate works as soon as you install it. If you want the animation to follow the
 | Side Home and pairs | Yes | Yes, the same |
 | After a restart | Nothing to do | Open Shizuku and tap Start again |
 
-Why the difference: Android only gives normal apps a coarse hinge sensor (0°, 90° or 180°), so without Shizuku
-Foldate estimates the angle in between. Both modes can turn the inner screen on early, through the phone's own
+Why the difference: Samsung phones only give normal apps a coarse hinge sensor (0°, 90° or 180°), so without Shizuku
+Foldate estimates the angle in between. If your phone's sensor reports every angle, Foldate uses it directly and you
+don't need Shizuku. Both modes can turn the inner screen on early, through the phone's own
 screen-state command, which Android lets any app run. Shizuku runs a small helper with the same access as a USB
 debugging connection, which can also read the phone's precise hinge log. The measurements behind this are in
 [docs/research/hinge-and-motion.md](docs/research/hinge-and-motion.md).
@@ -182,7 +183,8 @@ debugging connection, which can also read the phone's precise hinge log. The mea
 To set it up (Foldate walks you through this in the guide and in **Flow > Speed**):
 
 1. Install [Shizuku](https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api) from the Play Store.
-2. Turn on **Developer options**: Settings > About phone > Software information, tap **Build number** 7 times.
+2. Turn on **Developer options**: Settings > About phone (then **Software information** on Samsung phones),
+   tap **Build number** 7 times.
 3. Open Shizuku and start it with **Wireless debugging** (Wi-Fi needed). The first time, pair it using the steps
    Shizuku shows.
 4. Back in Foldate, tap **Allow Foldate**. **Shizuku boost** then shows **On**.
@@ -215,9 +217,8 @@ After you restart the phone, open Shizuku and tap **Start** again. Until you do,
 
 | Phone | Status |
 |---|---|
-| Galaxy Z Fold 8 | Built and tested on it |
-| Galaxy Z Fold 8 Ultra, Z Fold 7 | Used by testers. Animations opened the wrong way up to 0.5.0-beta.4; tell us how it looks since |
-| Older Galaxy Z Folds, and foldables from other makers | Not tested. Some things may not work, such as both screens lit |
+| Galaxy Z Fold 7, Z Fold 8 and Z Fold 8 Ultra | In use by testers |
+| Other foldables with a big inner screen, from any maker | Give it a try. A few things depend on the phone, such as both screens lit |
 | Flip phones | Not supported |
 
 Tried it on another phone? [Tell us how it went](https://github.com/wasimahin/Foldate/issues/new/choose).
@@ -257,7 +258,7 @@ battery saving from closing Foldate, which would stop the animation. Internet is
 **Side Home doesn't open.** Open the **Split** tab: it shows what's left to set up, step by step. Foldate split
 screen must be on in Accessibility settings; for the bars, **Bars under each half** must be on, and for the tile,
 the tile added. Use the inner screen, with the phone unlocked. If Foldate says it couldn't open Side Home, try
-again. Some apps don't support split screen: turn on **Settings > Advanced
+again. Some apps don't support split screen: on a Samsung phone, turn on **Settings > Advanced
 features > Labs > Multi window for all apps**.
 
 **A pair opens one app full screen.** That app doesn't support split screen. Turn on **Multi window for all apps**
@@ -265,11 +266,11 @@ features > Labs > Multi window for all apps**.
 
 **I don't see the animation.** Check that **Flow > Fold animation** is on and says "On". Android doesn't let
 apps draw over the lock screen, so there's no animation when you open a locked phone onto the lock screen. Check
-that **Wake the inner screen early** is on: without it, One UI turns the inner screen on only about halfway open,
-so a quick unfold shows a short animation.
+that **Wake the inner screen early** is on: without it, some phones turn the inner screen on only about
+halfway open, so a quick unfold shows a short animation.
 
-**The glass isn't blurred.** One UI on the Fold 8 doesn't offer apps Android's blur between apps (it keeps its own
-blur for the system), so there the glass is tinted instead, with its lit edges. On phones that do offer it,
+**The glass isn't blurred.** Some phones, Samsung's among them, don't offer apps Android's blur between apps (One UI
+keeps its own blur for the system), so there the glass is tinted instead, with its lit edges. On phones that do offer it,
 Android turns it off in power saving mode and when the accessibility setting to reduce transparency and blur is on.
 The preview in Flow shows the glass the way your phone will draw it.
 
@@ -279,7 +280,7 @@ The preview in Flow shows the glass the way your phone will draw it.
 
 ## Report a problem or contribute
 
-- [Open an issue](https://github.com/wasimahin/Foldate/issues/new/choose) with your model, One UI version and
+- [Open an issue](https://github.com/wasimahin/Foldate/issues/new/choose) with your model, Android version and
   Foldate version, and what you did just before the problem.
 - Questions and ideas: [Discussions](https://github.com/wasimahin/Foldate/discussions).
 - Code: see [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: see [SECURITY.md](SECURITY.md).
@@ -306,5 +307,5 @@ It builds on:
   (MIT) by RikkaW and contributors.
 - [AndroidHiddenApiBypass](https://github.com/LSPosed/AndroidHiddenApiBypass) (Apache-2.0) by LSPosed.
 - AndroidX, Jetpack Compose and Kotlin (Apache-2.0).
-- Measurements published by other Fold 8 projects, credited in
+- Measurements published by other foldable projects, credited in
   [docs/research/hinge-and-motion.md](docs/research/hinge-and-motion.md).

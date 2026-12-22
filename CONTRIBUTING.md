@@ -1,12 +1,12 @@
 # Contributing to Foldate
 
-Thanks for helping make the Galaxy Z Fold better. Bug reports from real phones are the most useful thing you can
-send: Foldate depends on how One UI behaves, and that changes between models and updates.
+Thanks for helping make foldables better. Bug reports from real phones are the most useful thing you can
+send: Foldate depends on how each phone's software behaves, and that changes between models and updates.
 
 ## Report a bug or suggest an idea
 
-- Use the [issue forms](https://github.com/wasimahin/Foldate/issues/new/choose). Include your model number, One UI
-  version, Foldate version and whether you use the Shizuku boost.
+- Use the [issue forms](https://github.com/wasimahin/Foldate/issues/new/choose). Include your model number, Android
+  version (and One UI version on a Samsung phone), Foldate version and whether you use the Shizuku boost.
 - For anything about the hinge or the animation, paste the report from **Flow > Hinge probe > Copy report** or the
   **Recent folds and unfolds** list. It has the timings needed to see what happened.
 - Security problems: please report them privately (see [SECURITY.md](SECURITY.md)).

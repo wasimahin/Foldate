@@ -242,7 +242,7 @@ private fun Welcome() {
         IconTile(FoldIcons.Flow, Color.White, size = 56.dp)
         Text("Welcome to Foldate", style = MaterialTheme.typography.headlineMedium, color = Color.White)
         Text(
-            "It smooths the rough edges of your Galaxy Z Fold. Setting it up takes about two minutes, and any step " +
+            "It smooths the rough edges of your foldable. Setting it up takes about two minutes, and any step " +
                 "can wait: each one opens the right Android screen for you, and nothing changes until you say so.",
             style = MaterialTheme.typography.bodyLarge,
             color = Color.White.copy(alpha = 0.86f),

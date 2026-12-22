@@ -223,7 +223,7 @@ private fun PreviewCard(settings: MotionSettings) {
         }
     }
 
-    Section(footer = "Plays real folds and unfolds recorded on a Galaxy Z Fold 8. Drag the slider to move the hinge yourself.") {
+    Section(footer = "Plays real folds and unfolds recorded on a phone. Drag the slider to move the hinge yourself.") {
         Box(Modifier.fillMaxWidth().padding(10.dp), contentAlignment = Alignment.Center) { PreviewScreen(rig) }
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1310,7 +1310,7 @@ private fun BoostRows(boost: Boost, state: BoostState, noSetupWakes: Boolean) {
                             "may run ahead. Shizuku, a free helper app, lets Foldate read the exact angle. Setup " +
                             "takes about two minutes, once."
                     } else {
-                        "Without setup, One UI turns the inner screen on about halfway open, so the animation plays " +
+                        "Without setup, your phone may turn the inner screen on only about halfway open, so the animation plays " +
                             "over the second half of the movement. Shizuku, a free helper app, lets Foldate read the " +
                             "exact angle and turn the inner screen on as you start opening. Setup takes about two " +
                             "minutes, once."

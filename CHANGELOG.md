@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Foldate is for foldables in general: the guide and the app's text no longer speak of one phone.
+
 ## [0.5.0-beta.5.1] - 2026-12-21
 
 Fixes for what testers reported. Thank you!
