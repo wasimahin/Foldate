@@ -15,10 +15,6 @@ sealed interface HingeSignal {
 
 /** Parses the three log line types Foldate listens for. Formats checked on the owner's Fold 8 (One UI, API 37). */
 object HingeLog {
-    /** Passed to `logcat -e` so only these lines leave the phone's log daemon. */
-    const val LOGCAT_REGEX = "Committing state|notifyDeviceStateChangedIfNeeded|lid_angle_fusion ts="
-    val LOGCAT_TAGS = listOf("DeviceStateManagerService:D", "DeviceStatePolicy:D", "sensors-hal:I", "*:S")
-
     private val ANGLE = Regex("""lid_angle_fusion ts=\d+ ns value \[\s*\d+/\s*(-?\d+)/""")
     private val COMMIT = Regex("""Committing state: DeviceState\{identifier=(\d+), name='([A-Z_]+)'""")
     private val POLICY = Regex(

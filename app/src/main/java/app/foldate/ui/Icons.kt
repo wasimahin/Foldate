@@ -82,14 +82,6 @@ object FoldIcons {
         }
     }
 
-    /** The Shizuku boost: a bolt. */
-    val Bolt: ImageVector by lazy {
-        line("Bolt") {
-            moveTo(13.2f, 3f); lineTo(5.5f, 13.4f); lineTo(11.5f, 13.4f); lineTo(10.8f, 21f)
-            lineTo(18.5f, 10.6f); lineTo(12.5f, 10.6f); close()
-        }
-    }
-
     val Download: ImageVector by lazy {
         line("Download") {
             moveTo(12f, 4f); lineTo(12f, 15f)

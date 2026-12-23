@@ -5,7 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 
 /**
- * Switches screens without Shizuku, through [DeviceStateShell]. (The regular `requestState` API is refused on the
+ * Switches screens through [DeviceStateShell]. (The regular `requestState` API is refused on the
  * Fold 8 unless the app holds CONTROL_DEVICE_STATE; Fold Switcher's "user mode" and Re-Flex rely on this same
  * command path.) Only [DeviceStateCommand]'s allowlist is ever sent, and [RequestLedger] makes sure Foldate only
  * ever undoes its own request.

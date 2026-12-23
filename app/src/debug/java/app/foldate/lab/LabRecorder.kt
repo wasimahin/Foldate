@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * The standalone-mode experiment: what can a plain app (no Shizuku, no computer) learn about the hinge?
+ * The standalone-mode experiment: what can a plain app learn about the hinge?
  * Records every motion and magnetic sensor, the public hinge sensor, the phone's screen-state changes and the
  * screens turning on and off, to one CSV with phone-clock times, so it can be lined up against the real angle.
  *

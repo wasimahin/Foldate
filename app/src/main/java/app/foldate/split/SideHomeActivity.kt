@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.foldate.FoldateApp
+import app.foldate.update.Updater
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -66,6 +67,7 @@ class SideHomeActivity : ComponentActivity() {
         val divider = other != null && SplitAccess.running() != null
         setContent {
             val layout by container.sideHome.layout.collectAsStateWithLifecycle()
+            val update by container.updater.state.collectAsStateWithLifecycle()
             SideHomeScreen(
                 apps = container.launchables,
                 icons = container.iconCache,
@@ -89,6 +91,8 @@ class SideHomeActivity : ComponentActivity() {
                 onBack = ::goBack,
                 onFullOther = ::fullScreenOther,
                 onSwap = ::swap,
+                // Side Home may be the only part of Foldate someone ever opens. Later in the prompt puts this away too.
+                onUpdate = container.updater.toMention(update)?.let { { startActivity(Updater.show(this)) } },
             )
         }
         when {

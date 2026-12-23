@@ -31,7 +31,7 @@ import app.foldate.ui.Section
 import app.foldate.ui.SectionBody
 import kotlinx.coroutines.delay
 
-/** Lab tab: the standalone-mode experiment. Plain-app access only; nothing here needs Shizuku or a computer. */
+/** Lab tab: the standalone-mode experiment. Plain-app access only; nothing here needs a computer. */
 @Composable
 fun LabScreen(lab: LabRecorder) {
     val context = LocalContext.current
@@ -47,7 +47,7 @@ fun LabScreen(lab: LabRecorder) {
     PageColumn {
         PageHeader("Lab", "Experiments: what a plain app can see")
         Hint(
-            "Tools for testing Foldate on a phone. They use only what any app may use: no Shizuku, no computer.",
+            "Tools for testing Foldate on a phone. They use only what any app may use.",
             Modifier.padding(horizontal = 4.dp),
         )
 

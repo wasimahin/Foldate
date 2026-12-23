@@ -73,4 +73,19 @@ class ReleasesTest {
         assertFalse(Releases.trusted("https://evilgithub.com/foldate.apk"))
         assertFalse(Releases.trusted("not a url"))
     }
+
+    @Test
+    fun aFoundReleaseIsRememberedWhole() {
+        val json = """[{"tag_name":"v0.6.0","name":"Foldate 0.6.0","body":"New \"things\"","published_at":"2026-12-22T21:00:00Z",
+            "html_url":"https://github.com/o/r/releases/tag/v0.6.0","assets":[
+            {"name":"Foldate-0.6.0.apk","browser_download_url":"https://github.com/o/r/a.apk","size":7,"digest":"sha256:ABCDEF"}]}]"""
+        val r = Releases.pickUpdate(json, "0.5.0", includeBeta = false)!!
+        assertEquals(java.time.Instant.parse("2026-12-22T21:00:00Z").toEpochMilli(), r.publishedAt)
+        assertEquals(r, Releases.restore(Releases.save(r)))
+        val unsigned = r.copy(sha256 = null, publishedAt = 0)
+        assertEquals(unsigned, Releases.restore(Releases.save(unsigned)))
+        assertNull(Releases.restore(null))
+        assertNull(Releases.restore("{}"))
+        assertNull(Releases.restore("not json"))
+    }
 }

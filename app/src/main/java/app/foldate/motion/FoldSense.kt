@@ -14,7 +14,7 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Is the hand still folding, or has it stopped part-way? No-setup mode can't see the angle between 125° and about 12°,
+ * Is the hand still folding, or has it stopped part-way? The public hinge sensor doesn't show the angle between 125° and about 12°,
  * and an estimate runs on when the hand stops. The phone's own motion says which it is:
  * - the gyroscope, when the half with the phone's main board turns;
  * - the magnetometer, when that half is held still and the other half's magnets move past it. Turning the whole phone

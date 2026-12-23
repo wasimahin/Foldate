@@ -91,6 +91,7 @@ import app.foldate.update.AboutScreen
 import app.foldate.update.UpdatePrompt
 import app.foldate.update.UpdateState
 import app.foldate.update.Updater
+import app.foldate.update.WhatsNew
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -103,7 +104,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val container = (application as FoldateApp).container
         freezePreview(intent)
-        showUpdate(intent)
+        if (savedInstanceState == null) showUpdate(intent)
         if (savedInstanceState == null) askedFor.value = intent?.getStringExtra(EXTRA_PAGE)
         setContent {
             FoldateTheme { FoldateRoot(container, askedFor.value) { askedFor.value = null } }
@@ -127,11 +128,14 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(EXTRA_PAGE)?.let { askedFor.value = it }
     }
 
-    /** Opened from the update notification: bring up the update. */
+    /** Opened from a notice about an update, before or after it: bring that up. */
     private fun showUpdate(intent: Intent?) {
-        if (intent?.action != Updater.ACTION_SHOW) return
         val updater = (application as FoldateApp).container.updater
-        updater.showFromNotification()
+        when (intent?.action) {
+            Updater.ACTION_SHOW -> updater.showFromNotification()
+            Updater.ACTION_UPDATE -> updater.updateFromNotification(intent.getStringExtra(Updater.EXTRA_KEY))
+            Updater.ACTION_NEWS -> updater.showNews()
+        }
     }
 
     companion object {
@@ -205,9 +209,16 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
     var guide by rememberSaveable { mutableStateOf(!Guide.done(context)) }
     if (guide) {
         FirstRunGuide(container) {
+            // The guide shows Foldate as it is now, so there's nothing newer to tell.
+            if (!Guide.done(context)) container.updater.newsRead()
             Guide.markDone(context)
             guide = false
         }
+        return
+    }
+    val news by container.updater.news.collectAsStateWithLifecycle()
+    if (news) {
+        WhatsNew(container.updater) { container.updater.newsRead() }
         return
     }
     LaunchedEffect(askedFor) {
@@ -233,7 +244,7 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
             when (d) {
                 Dest.FLOW.name -> FlowTab(container.motion, wide)
                 Dest.COVER.name -> CoverTab(container.motion, wide)
-                Dest.SPLIT.name -> SplitScreen(container.pairs, container.launchables, container.iconCache, container.sideHome)
+                Dest.SPLIT.name -> SplitScreen(container.pairs, container.launchables, container.iconCache, container.sideHome, container.sideHistory)
                 Dest.ABOUT.name -> AboutScreen(container.updater, onGuide = { guide = true })
                 else -> dev.getOrNull(d.removePrefix("dev").toIntOrNull() ?: -1)?.content?.invoke()
             }

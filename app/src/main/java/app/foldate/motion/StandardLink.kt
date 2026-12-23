@@ -10,7 +10,7 @@ import java.util.Locale
 import java.util.concurrent.Executor
 
 /**
- * No-setup mode: what any app may use.
+ * The phone itself, through what any app may use.
  * - Screen-state commits come from Android's screen-state service (read through reflection, no permission; on the
  *   Fold 8 they arrive about 5 ms after the system's own).
  * - The angle is paced between checkpoints by [HingeTracker].
@@ -22,10 +22,10 @@ import java.util.concurrent.Executor
  * for the angle and reports its changes the way the phone's log does (as policy lines), which is how
  * [EarlyWake] learns that One UI has caught up.
  *
- * It speaks the same line format as the bridge and Shizuku feeds, so [MotionSession] runs unchanged.
+ * It speaks the same line format as the bridge feed, so [MotionSession] runs unchanged.
  */
 class StandardLink(context: Context) : PowerLink {
-    override val name = "No setup"
+    override val name = "This phone"
     override val exactAngle = false
 
     @Volatile override var canSwitchScreens = false
@@ -117,7 +117,7 @@ class StandardLink(context: Context) : PowerLink {
                     else -> "screen states and the hinge sensor"
                 }
                 Log.i(TAG, "hinge state visible during Early wake: $baseVisible")
-                listener.onConnected("No setup: $how")
+                listener.onConnected("This phone: $how")
             }
         }
     }

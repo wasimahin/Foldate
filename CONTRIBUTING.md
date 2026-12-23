@@ -6,7 +6,7 @@ send: Foldate depends on how each phone's software behaves, and that changes bet
 ## Report a bug or suggest an idea
 
 - Use the [issue forms](https://github.com/wasimahin/Foldate/issues/new/choose). Include your model number, Android
-  version (and One UI version on a Samsung phone), Foldate version and whether you use the Shizuku boost.
+  version (and One UI version on a Samsung phone), and Foldate version.
 - For anything about the hinge or the animation, paste the report from **Flow > Hinge probe > Copy report** or the
   **Recent folds and unfolds** list. It has the timings needed to see what happened.
 - Security problems: please report them privately (see [SECURITY.md](SECURITY.md)).
@@ -23,7 +23,7 @@ You need Android Studio (or JDK 21 and the Android SDK), with the Android 17 pla
 
 Release builds are signed with the key named in `keystore.properties` (never committed) and fall back to the debug
 key otherwise. The `bridge` build type talks to `tools/bridge/foldate_bridge.py` on a computer over USB; it's for
-developing live mode without Shizuku.
+developing live mode with exact hinge readings.
 
 ## Code guidelines
 
@@ -31,8 +31,8 @@ developing live mode without Shizuku.
 - Keep the logic that decides things pure and unit-tested (see `MotionSession`, `EarlyWake`, `FitRules`,
   `HingeAnalysis`). Android classes stay at the edges.
 - Anything that changes the phone's state must be reversible and must reset on every exit path. Early wake has a
-  watchdog, the Shizuku helper resets when the app goes quiet, and the bridge resets when it disconnects.
-- Never promise what an app can't do. If a feature needs Shizuku, say so in the UI.
+  watchdog, and the bridge resets when it disconnects or the app goes quiet.
+- Never promise what an app can't do. If a feature depends on the phone, say so in the UI.
 - Write UI text in plain, short sentences.
 
 ## Pull requests

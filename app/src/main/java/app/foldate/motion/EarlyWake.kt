@@ -99,7 +99,7 @@ class EarlyWake(private val t: EarlyWakeTuning = EarlyWakeTuning()) {
     var enabled = true
 
     /**
-     * The angle is estimated (no-setup mode), so only a measured "fully open" counts: the public sensor's 180.
+     * The angle is estimated, so only a measured "fully open" counts: the public sensor's 180.
      * The estimate can run ahead of the hand, and letting go early would hand the phone back to the cover screen.
      */
     var estimated = false

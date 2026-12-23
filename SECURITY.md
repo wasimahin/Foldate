@@ -1,7 +1,6 @@
 # Security policy
 
-Foldate draws over other apps and, with the optional Shizuku boost, runs a helper with shell access. Security
-reports are taken seriously.
+Foldate draws over other apps and has an optional accessibility service. Security reports are taken seriously.
 
 ## Report a vulnerability
 
@@ -13,17 +12,15 @@ week. Fixes ship as a new release, and the advisory is published once most users
 
 ## Supported versions
 
-Only the latest release gets security fixes. Foldate offers updates in the app.
+Only the latest release gets security fixes. Foldate offers updates in the app, and installs them by itself for people who
+turn that on (**About > Update by itself**).
 
-## What the Shizuku helper may do
+## What Foldate may do to the screens
 
-The helper (`app/src/main/java/app/foldate/power/ShellService.kt`) only:
-
-- reads the system log, filtered to the fold lines (`lid_angle_fusion`, device-state commits), and
-- runs `cmd device_state` with an allowlist: `print-states`, `print-state`, `state <id>`, `state reset`.
-
-It resets the screen state if the app stops responding, dies or disconnects. The helper itself enforces both
-limits: it refuses any other log filter or command. Anything that lets it do more is a security bug.
+To turn the inner screen on early and to keep both screens lit, Foldate asks Android's own screen-state service, as any
+app may. It only asks for states the phone itself offers, only ever resets a request it made itself, and remembers that
+request so it can clean up after a crash. It has no shell access and runs no helper. Anything that lets it, or another
+app through it, do more is a security bug.
 
 ## What the accessibility service may do
 
@@ -43,6 +40,9 @@ open or shut and never saved or sent. Anything else is a security bug.
 ## Releases
 
 Releases are built, tested and signed by GitHub Actions from a version tag
-([release.yml](.github/workflows/release.yml)). The workflow refuses an APK signed with any key but Foldate's
-release key, and every action it uses is pinned to an exact commit. Each release lists its APK's SHA-256, and the
-app checks downloads against it before handing them to Android, which only accepts updates signed with the same key.
+([release.yml](.github/workflows/release.yml)). Building and signing are separate jobs: the one that runs the build and
+its plugins never sees the signing key, and the one with the key runs only Android's signing tools. The workflow refuses
+an APK signed with any key but Foldate's release key, and every action it uses is pinned to an exact commit. Each release
+lists its APK's SHA-256. The app checks downloads against the one GitHub records, refuses an update that has none, and
+hands the rest to Android, which only accepts updates signed with the same key. Installing by itself is off until turned on,
+waits a day after a release so a bad one can be taken back first, and asks GitHub again right before installing.

@@ -3,7 +3,6 @@ package app.foldate
 
 import android.app.Application
 import app.foldate.motion.MotionHub
-import app.foldate.power.Boost
 import app.foldate.split.Launchables
 import app.foldate.split.PairStore
 import app.foldate.split.SideHistory
@@ -18,6 +17,7 @@ class FoldateApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.updater.tidy()
         container.updater.keepWatch()
     }
 }
@@ -25,11 +25,10 @@ class FoldateApp : Application() {
 /** Hand-wired dependencies. Swap for a DI framework only when this gets unwieldy. */
 class AppContainer(app: Application) {
     val iconCache = IconCache(app)
-    val boost = Boost(app)
-    val motion = MotionHub(app, boost)
+    val motion = MotionHub(app)
     val updater = Updater(app)
     val pairs = PairStore(app)
-    val launchables = Launchables(app)
+    val launchables = Launchables(app, onChanged = iconCache::forget)
     val sideHistory = SideHistory(app)
     val sideHome = SideHomeSettings(app)
 }

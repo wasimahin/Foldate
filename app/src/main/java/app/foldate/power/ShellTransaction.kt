@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
 /**
  * What the `cmd` tool does, without starting a process: the shell-command transaction straight to a system
  * service's binder, with a pipe for the output and a receiver for the exit code. A few milliseconds instead of tens.
- * Each service checks the caller itself, so most commands only work from the Shizuku helper (shell).
+ * Each service checks the caller itself, so most commands are refused to an app.
  */
 object ShellTransaction {
     /** The result when the command ran but its exit code never arrived: it may well have worked. */

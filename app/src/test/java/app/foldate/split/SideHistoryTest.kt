@@ -32,4 +32,10 @@ class SideHistoryTest {
         )
         assertEquals(listOf("g", "c"), dock)
     }
+
+    @Test
+    fun clearingLeavesTheSettingsInTheSameFile() {
+        val keys = listOf("recent", "beside:com.a", "tile", "bars", "layout", "layouts", "placement")
+        assertEquals(listOf("recent", "beside:com.a"), keys.filter { SideHistory.ours(it) })
+    }
 }

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.foldate.update
 
+import java.time.Instant
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** One GitHub release with an installable APK. */
 data class Release(
@@ -14,8 +16,13 @@ data class Release(
     val apkName: String,
     val apkUrl: String,
     val apkSize: Long,
-    /** Hex SHA-256 from the asset's `digest` field (GitHub adds it to every uploaded asset), if present. */
+    /**
+     * Hex SHA-256 from the asset's `digest` field (GitHub adds it to every uploaded asset). Without one, Foldate won't
+     * download the update.
+     */
     val sha256: String?,
+    /** When it came out, or 0 if GitHub didn't say. */
+    val publishedAt: Long = 0,
 )
 
 /** Pure parts of the updater, unit-tested: version order and picking the release to offer. */
@@ -75,7 +82,7 @@ object Releases {
             if (r.optBoolean("draft")) continue
             val tag = r.optString("tag_name")
             val assets = r.optJSONArray("assets") ?: continue
-            var apk: org.json.JSONObject? = null
+            var apk: JSONObject? = null
             for (j in 0 until assets.length()) {
                 val a = assets.getJSONObject(j)
                 val name = a.optString("name")
@@ -97,8 +104,33 @@ object Releases {
                 apkUrl = apk.optString("browser_download_url"),
                 apkSize = apk.optLong("size"),
                 sha256 = digest?.lowercase(),
+                publishedAt = runCatching { Instant.parse(r.optString("published_at")).toEpochMilli() }.getOrDefault(0),
             )
         }
         return out
     }
+
+    /** [r] as text, to keep between checks, and back again (null if it can't be read). */
+    fun save(r: Release): String = JSONObject()
+        .put("version", r.version).put("tag", r.tag).put("title", r.title).put("notes", r.notes)
+        .put("prerelease", r.prerelease).put("page", r.pageUrl).put("name", r.apkName).put("url", r.apkUrl)
+        .put("size", r.apkSize).put("sha256", r.sha256.orEmpty()).put("published", r.publishedAt)
+        .toString()
+
+    fun restore(text: String?): Release? = runCatching {
+        val o = JSONObject(text!!)
+        Release(
+            version = o.getString("version"),
+            tag = o.getString("tag"),
+            title = o.getString("title"),
+            notes = o.getString("notes"),
+            prerelease = o.getBoolean("prerelease"),
+            pageUrl = o.getString("page"),
+            apkName = o.getString("name"),
+            apkUrl = o.getString("url"),
+            apkSize = o.getLong("size"),
+            sha256 = o.getString("sha256").ifEmpty { null },
+            publishedAt = o.getLong("published"),
+        )
+    }.getOrNull()
 }

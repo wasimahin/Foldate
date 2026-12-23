@@ -21,7 +21,7 @@ sealed class DeviceStateCommand(val args: String) {
 
 /**
  * Where live mode gets the hinge from: the filtered fold log in, device-state commands out.
- * [ShizukuLink] (the optional boost), [BridgeLink] (a Mac over USB, test builds only) or [StandardLink] (no setup).
+ * [StandardLink] (the phone itself) or [BridgeLink] (a Mac over USB, test builds only).
  */
 interface PowerLink {
     interface Listener {
@@ -32,10 +32,10 @@ interface PowerLink {
 
     val name: String
 
-    /** Whether this link can switch screens (Early wake). The no-setup link can't. */
+    /** Whether this link can switch screens (Early wake). Not every phone can. */
     val canSwitchScreens: Boolean get() = true
 
-    /** Whether the angle lines are measured. The no-setup link estimates them between checkpoints. */
+    /** Whether the angle lines are measured. [StandardLink] estimates them between checkpoints. */
     val exactAngle: Boolean get() = true
 
     fun start(listener: Listener)

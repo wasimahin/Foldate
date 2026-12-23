@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package app.foldate.motion
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,8 +14,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,9 +52,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
-import app.foldate.ui.ChoiceBlock
 import app.foldate.ui.FoldIcons
 import app.foldate.ui.Hint
+import app.foldate.ui.LinkRow
+import app.foldate.ui.Pill
 import app.foldate.ui.PictureBox
 import app.foldate.ui.RowDivider
 import app.foldate.ui.Section
@@ -60,7 +66,7 @@ import kotlinx.coroutines.withContext
 
 /** The always-on cover screen: what the back of the phone shows for as long as it's open. */
 @Composable
-internal fun AlwaysSection(hub: MotionHub, settings: MotionSettings) {
+internal fun AlwaysSection(hub: MotionHub, settings: MotionSettings, onCustomize: () -> Unit) {
     val look = settings.always
     val context = LocalContext.current
     val box = remember { PictureBox(context, CoverScreen.ALWAYS_PICTURES) }
@@ -68,52 +74,49 @@ internal fun AlwaysSection(hub: MotionHub, settings: MotionSettings) {
 
     Section(
         title = "While it's open",
-        footer = if (!look.on) null else "Everyone around you can see it. It uses some battery, less with a dark background and " +
-            "low brightness. It goes off with the inner screen, and steps aside for the camera, battery saver and a hot phone.",
+        footer = if (!look.on) null else "Everyone around you can see it. It uses some battery: least with a black background and low " +
+            "brightness, most with an animated one. It goes off with the inner screen, and steps aside for the camera, " +
+            "battery saver and a hot phone.",
     ) {
         SwitchRow(
             "Always-on cover screen",
             look.on,
-            subtitle = "While the phone is open, the screen on its back shows a clock, pictures, GIFs or a message.",
+            subtitle = "While the phone is open, the screen on its back shows a clock, an animation, pictures or a message.",
             icon = FoldIcons.Cover,
         ) { change(look.copy(on = it)) }
         if (!look.on) return@Section
-        AlwaysPreview(look, box)
+        AlwaysPreview(look, box, Modifier.fillMaxWidth().padding(vertical = 14.dp).height(280.dp))
+        Presets(look, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { change(it) }
         RowDivider()
-        ChoiceBlock("Background", AlwaysBack.entries, look.back, { it.label }) { change(look.copy(back = it)) }
-        when (look.back) {
-            AlwaysBack.PICTURES -> {
-                Pictures(look, { hub.settings.settings.value.always }, box) { edit -> hub.settings.update { it.copy(always = edit(it.always)) } }
-                if (look.pictures.size > 1) {
-                    ChoiceBlock("Change every", SlideEvery.entries, look.every, { it.label }) { change(look.copy(every = it)) }
-                }
-                SwitchRow("Fill the screen", look.fill, subtitle = "Off shows the whole picture, with black around it.") {
-                    change(look.copy(fill = it))
-                }
+        LinkRow("Customize", subtitle = "Background, clock, text, brightness and more", onClick = onCustomize)
+    }
+}
+
+/** Designs to start from. */
+@Composable
+internal fun Presets(look: AlwaysLook, modifier: Modifier = Modifier, onPick: (AlwaysLook) -> Unit) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Trying one doesn't lose what the user had made: it stays here to go back to.
+        var yours by remember { mutableStateOf<AlwaysLook?>(null) }
+        yours?.let { made -> Pill("Yours", look.designedLike(made) == look) { onPick(look.designedLike(made)) } }
+        val ready = AlwaysLook.PRESETS.map { (name, preset) -> name to look.designedLike(preset) }
+        ready.forEach { (name, next) ->
+            Pill(name, next == look) {
+                if (ready.none { it.second == look }) yours = look
+                onPick(next)
             }
-            AlwaysBack.GLOW -> CoverColor(look.color) { change(look.copy(color = it)) }
-            AlwaysBack.BLACK -> Unit
         }
-        RowDivider()
-        ChoiceBlock("Clock", ClockFace.entries, look.clock, { it.label }) { change(look.copy(clock = it)) }
-        SwitchRow("Date", look.date) { change(look.copy(date = it)) }
-        SwitchRow("Battery level", look.battery) { change(look.copy(battery = it)) }
-        Message(look.message) { text -> hub.settings.update { it.copy(always = it.always.copy(message = text)) } }
-        Amount("Brightness", look.brightness, "Dim", "Bright") { change(look.copy(brightness = it)) }
-        RowDivider()
-        ChoiceBlock("Which way up", AlwaysTurn.entries, look.turn, { it.label }) { change(look.copy(turn = it)) }
-        SwitchRow("Only while charging", look.chargingOnly) { change(look.copy(chargingOnly = it)) }
     }
 }
 
 /** The real thing, small. */
 @Composable
-private fun AlwaysPreview(look: AlwaysLook, box: PictureBox) {
-    Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+internal fun AlwaysPreview(look: AlwaysLook, box: PictureBox, modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         Box(
             Modifier
-                .height(280.dp)
-                .aspectRatio(COVER_ASPECT)
+                .fillMaxHeight()
+                .aspectRatio(COVER_ASPECT, matchHeightConstraintsFirst = true)
                 .border(3.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
                 .padding(5.dp)
                 .clip(RoundedCornerShape(19.dp))
@@ -133,7 +136,7 @@ private fun AlwaysPreview(look: AlwaysLook, box: PictureBox) {
 }
 
 @Composable
-private fun Message(saved: String, onChange: (String) -> Unit) {
+internal fun Message(saved: String, onChange: (String) -> Unit) {
     // Its own copy, so the cursor doesn't jump while the setting is being stored.
     var text by remember { mutableStateOf(saved) }
     OutlinedTextField(
@@ -150,7 +153,7 @@ private fun Message(saved: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun Pictures(look: AlwaysLook, now: () -> AlwaysLook, box: PictureBox, onChange: ((AlwaysLook) -> AlwaysLook) -> Unit) {
+internal fun Pictures(look: AlwaysLook, now: () -> AlwaysLook, box: PictureBox, onChange: ((AlwaysLook) -> AlwaysLook) -> Unit) {
     val scope = rememberCoroutineScope()
     var adding by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICTURES)) { uris ->

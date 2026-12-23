@@ -68,9 +68,6 @@ import app.foldate.motion.MotionService
 import app.foldate.motion.askUnrestricted
 import app.foldate.motion.notificationsAllowed
 import app.foldate.motion.runsUnrestricted
-import app.foldate.power.Boost
-import app.foldate.power.BoostState
-import app.foldate.power.ShizukuSetup
 import app.foldate.split.SideHomeDemo
 import app.foldate.split.SideHomeSettings
 import app.foldate.split.SplitAccess
@@ -85,6 +82,7 @@ import app.foldate.ui.Section
 import app.foldate.ui.SettingRow
 import app.foldate.ui.StatusPill
 import app.foldate.ui.theme.brandBrush
+import app.foldate.update.Updater
 
 /**
  * Foldate's first-run guide: what Foldate does, then each setup step in turn, with Android's own screens one tap
@@ -100,7 +98,7 @@ object Guide {
     fun markDone(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(DONE, true) }
 }
 
-private enum class Step { WELCOME, ANIMATION, LOOK, SIDE_HOME, BOOST, DONE }
+private enum class Step { WELCOME, ANIMATION, LOOK, SIDE_HOME, UPDATES, DONE }
 
 @Composable
 fun FirstRunGuide(container: AppContainer, onClose: () -> Unit) {
@@ -139,7 +137,7 @@ fun FirstRunGuide(container: AppContainer, onClose: () -> Unit) {
                         Step.ANIMATION -> AnimationStep(container.motion)
                         Step.LOOK -> LookStep(container.motion)
                         Step.SIDE_HOME -> SideHomeStep(container.sideHome)
-                        Step.BOOST -> BoostStep(container.boost)
+                        Step.UPDATES -> UpdatesStep(container.updater)
                         Step.DONE -> DoneStep(container)
                     }
                 }
@@ -437,31 +435,47 @@ private fun SideHomeStep(sideHome: SideHomeSettings) {
     }
 }
 
+/** Foldate is set up once and then works out of sight, so this is the moment to settle how new versions get there. */
 @Composable
-private fun BoostStep(boost: Boost) {
-    val state by boost.state.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { boost.refresh() }
+private fun UpdatesStep(updater: Updater) {
+    val context = LocalContext.current
+    val prefs by updater.settings.collectAsStateWithLifecycle()
+    var canInstall by remember { mutableStateOf(updater.canInstall) }
+    var notifications by remember { mutableStateOf(notificationsAllowed(context)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifications = it }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        canInstall = updater.canInstall
+        notifications = notificationsAllowed(context)
+    }
     StepHeader(
-        FoldIcons.Bolt,
-        "Faster, with Shizuku",
-        "Optional: Foldate works without it. Shizuku is a free helper app. With it, Foldate reads the phone's own " +
-            "hinge angle about 7 times a second, so the animation follows your hand exactly and pauses when you do.",
+        FoldIcons.Download,
+        "Stay up to date",
+        "New features and fixes come out often, and once it's set up you may hardly ever open Foldate. Choose how they " +
+            "reach you.",
     )
     Section {
-        if (state == BoostState.READY) {
-            SettingRow("Shizuku boost is on", subtitle = "The animation uses the phone's own hinge reading.", icon = FoldIcons.Check)
-        } else {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ShizukuSetup(
-                    boost,
-                    state,
-                    why = "Setting it up takes about two minutes and Wi-Fi, once. After each restart of your phone, " +
-                        "open Shizuku and tap Start again; until then Foldate works without it.",
-                )
-            }
+        Task(
+            1,
+            "Let Foldate update itself",
+            "New versions install at a quiet moment, such as overnight, about a day after they come out. Android asks " +
+                "once whether Foldate may install apps: turn on “Allow from this source”, then come back. Foldate only " +
+                "ever installs its own updates, and Android checks that each one comes from the same maker.",
+            done = prefs.autoInstall && canInstall,
+        ) {
+            Button(onClick = { updater.setAutoInstall(true) }) { Text("Turn on") }
+        }
+        RowDivider(58.dp)
+        Task(
+            2,
+            "Get a notification",
+            "Tells you when an update is out, or what's new after one has installed itself.",
+            done = notifications,
+            optional = true,
+        ) {
+            FilledTonalButton(onClick = { ask.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow") }
         }
     }
-    Hint("Skip this for now if you like: it's in the Flow tab, under Speed.", Modifier.padding(horizontal = 16.dp))
+    Hint("Change your mind any time in the About tab.", Modifier.padding(horizontal = 16.dp))
 }
 
 @Composable
@@ -470,7 +484,6 @@ private fun DoneStep(container: AppContainer) {
     val c = MaterialTheme.colorScheme
     val motion by container.motion.settings.settings.collectAsStateWithLifecycle()
     val side by container.sideHome.state.collectAsStateWithLifecycle()
-    val boost by container.boost.state.collectAsStateWithLifecycle()
     val animationOn = motion.live && container.motion.canDrawOverlays()
     val sideHomeReady = SplitAccess.enabled(context) && side.tile
 
@@ -488,12 +501,18 @@ private fun DoneStep(container: AppContainer) {
             StatusPill(if (sideHomeReady) "Ready" else "Not yet", if (sideHomeReady) c.tertiary else c.outline)
         }
         RowDivider(64.dp)
+        val byItself = container.updater.installsItself
+        val told = notificationsAllowed(context)
         SettingRow(
-            "Shizuku boost",
-            subtitle = if (boost == BoostState.READY) "On" else "Optional, in Flow > Speed",
-            icon = FoldIcons.Bolt,
+            "Updates",
+            subtitle = when {
+                byItself -> "Foldate updates itself"
+                told -> "You'll get a notification when one is out"
+                else -> "Open Foldate now and then to hear of one, or turn on Update by itself in the About tab"
+            },
+            icon = FoldIcons.Download,
         ) {
-            StatusPill(if (boost == BoostState.READY) "On" else "Optional", if (boost == BoostState.READY) c.tertiary else c.outline)
+            StatusPill(if (byItself) "By itself" else if (told) "On" else "Off", if (byItself || told) c.tertiary else c.outline)
         }
     }
     Section(title = "Where things are") {

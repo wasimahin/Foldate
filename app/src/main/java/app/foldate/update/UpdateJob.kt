@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 /**
  * Looks for an update about twice a day, whether or not the fold animation is on or Foldate has been opened. Android
  * runs it when the phone is awake anyway and online, and keeps it across restarts, so it never wakes the phone.
+ *
+ * An update that may install itself waits for a second job, which Android runs once the phone has lain idle for a while,
+ * at night as a rule: installing closes Foldate for a moment, and nobody should notice.
  */
 class UpdateJob : JobService() {
     private var work: Job? = null
@@ -24,20 +27,42 @@ class UpdateJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val updater = (application as FoldateApp).container.updater
         work = CoroutineScope(Dispatchers.Default).launch {
-            runCatching { updater.checkInBackground() }
-            jobFinished(params, false)
+            val again = if (params.jobId == INSTALL_ID) runCatching { updater.installWhileIdle() }.getOrDefault(false) else {
+                runCatching { updater.checkInBackground() }
+                false
+            }
+            jobFinished(params, again)
         }
         return true
     }
 
-    /** Android wants it to stop (the network went, say). The next round tries again. */
+    /** Android wants it to stop (the network went, or the phone was picked up). The next round tries again. */
     override fun onStopJob(params: JobParameters): Boolean {
         work?.cancel()
-        return false
+        return params.jobId == INSTALL_ID
     }
 
     companion object {
         private const val ID = 41
+        private const val INSTALL_ID = 42
+
+        fun installWhenIdle(context: Context) {
+            runCatching {
+                val jobs = context.getSystemService(JobScheduler::class.java)
+                if (jobs.getPendingJob(INSTALL_ID) != null) return
+                jobs.schedule(
+                    JobInfo.Builder(INSTALL_ID, ComponentName(context, UpdateJob::class.java))
+                        .setRequiresDeviceIdle(true)
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                        .setPersisted(true)
+                        .build(),
+                )
+            }.onFailure { Log.w("FoldateUpdate", "couldn't schedule the install: ${it.message}") }
+        }
+
+        fun cancelInstall(context: Context) {
+            runCatching { context.getSystemService(JobScheduler::class.java).cancel(INSTALL_ID) }
+        }
 
         /** Keeps the check scheduled while [on], and takes it off otherwise. */
         fun keep(context: Context, on: Boolean) {

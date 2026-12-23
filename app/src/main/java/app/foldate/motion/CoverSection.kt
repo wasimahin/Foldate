@@ -90,13 +90,18 @@ fun CoverTab(hub: MotionHub, wide: Boolean) {
         }
         return
     }
+    var customizing by rememberSaveable { mutableStateOf(false) }
+    if (customizing) {
+        AlwaysEditor(hub, settings) { customizing = false }
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (wide && maxWidth >= 700.dp) {
             Row(Modifier.fillMaxSize()) {
                 PageColumn(Modifier.weight(0.5f), padding = PaddingValues(start = 24.dp, end = 10.dp, top = 8.dp, bottom = 32.dp)) {
                     header()
                     note()
-                    AlwaysSection(hub, settings)
+                    AlwaysSection(hub, settings) { customizing = true }
                 }
                 PageColumn(Modifier.weight(0.5f), padding = PaddingValues(start = 10.dp, end = 24.dp, top = 20.dp, bottom = 32.dp)) {
                     CoverSection(hub, settings)
@@ -106,7 +111,7 @@ fun CoverTab(hub: MotionHub, wide: Boolean) {
             PageColumn {
                 header()
                 note()
-                AlwaysSection(hub, settings)
+                AlwaysSection(hub, settings) { customizing = true }
                 CoverSection(hub, settings)
             }
         }
@@ -176,8 +181,8 @@ private fun PictureConsent() {
 }
 
 @Composable
-internal fun Amount(title: String, value: Float, low: String, high: String, onChange: (Float) -> Unit) {
-    RowDivider()
+internal fun Amount(title: String, value: Float, low: String, high: String, divider: Boolean = true, onChange: (Float) -> Unit) {
+    if (divider) RowDivider()
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -191,18 +196,19 @@ internal fun Amount(title: String, value: Float, low: String, high: String, onCh
     }
 }
 
+/** A color, or null for what's usual: [usual] names it and [usualColor] shows it (the wallpaper's, unless given). */
 @Composable
-internal fun CoverColor(color: Int?, onPick: (Int?) -> Unit) {
+internal fun CoverColor(color: Int?, title: String = "Color", usual: String = "Wallpaper", usualColor: Color? = null, onPick: (Int?) -> Unit) {
     val context = LocalContext.current
-    val wallpaper = remember { WallpaperWash.of(context).first }
+    val wallpaper = usualColor ?: remember { WallpaperWash.of(context).first }
     val presets = EdgeColor.PRESETS.map { it.second }
     var customOpen by rememberSaveable { mutableStateOf(color != null && color !in presets) }
-    SwatchBlock("Color") {
-        Swatch("Wallpaper", wallpaper, selected = !customOpen && color == null) {
+    SwatchBlock(title) {
+        Swatch(usual, wallpaper, selected = !customOpen && color == null) {
             customOpen = false
             onPick(null)
         }
-        EdgeColor.PRESETS.forEach { (name, argb) ->
+        EdgeColor.PRESETS.filter { (_, argb) -> Color(argb) != usualColor }.forEach { (name, argb) ->
             Swatch(name, Color(argb), selected = !customOpen && color == argb) {
                 customOpen = false
                 onPick(argb)

@@ -21,11 +21,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +45,6 @@ import app.foldate.ui.Section
 import app.foldate.ui.SettingRow
 import app.foldate.ui.StatusPill
 import app.foldate.ui.SwitchRow
-import kotlinx.coroutines.launch
 
 /** Checks for an update whenever the app comes to the front, and shows the prompt. Put once at the top of the app. */
 @Composable
@@ -63,18 +60,12 @@ fun UpdatePrompt(updater: Updater) {
             onDismissRequest = { updater.later() },
             title = { Text("Update available: ${s.release.version}") },
             text = {
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("You have ${updater.installed}.${if (s.release.prerelease) " This is a beta." else ""}")
-                    if (s.release.notes.isNotBlank()) {
-                        Text(
-                            plainNotes(s.release.notes),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    if (s.release.notes.isNotBlank()) ReleaseNotes(s.release.notes)
                 }
             },
-            confirmButton = { TextButton(onClick = { updater.download(s.release) }) { Text("Update") } },
+            confirmButton = { Button(onClick = { updater.download(s.release) }) { Text("Update") } },
             dismissButton = {
                 Row {
                     TextButton(onClick = { updater.skip(s.release) }) { Text("Skip this version") }
@@ -103,7 +94,7 @@ fun UpdatePrompt(updater: Updater) {
         is UpdateState.Installing -> AlertDialog(
             onDismissRequest = { updater.later() },
             title = { Text("Installing ${s.release.version}") },
-            text = { Text("Confirm the install when Android asks. Foldate restarts as the new version.") },
+            text = { Text("Foldate closes for a moment and opens again as the new version. If Android asks, tap Update.") },
             confirmButton = { TextButton(onClick = { updater.later() }) { Text("OK") } },
         )
         is UpdateState.Failed -> AlertDialog(
@@ -168,8 +159,8 @@ fun AboutScreen(updater: Updater, onGuide: () -> Unit) {
             title = "Updates",
             footer = if (updater.enabled) {
                 "Updates come straight from Foldate's releases on GitHub. Each download is checked against GitHub's " +
-                    "checksum, and Android installs it only if it's signed with the same key as this copy. Checking " +
-                    "is Foldate's only network use."
+                    "checksum, and Android installs it only if it's signed with the same key as this copy. Updates " +
+                    "are Foldate's only network use."
             } else {
                 null
             },
@@ -186,6 +177,8 @@ fun AboutScreen(updater: Updater, onGuide: () -> Unit) {
                 subtitle = "When you open Foldate, and about twice a day in the background",
                 icon = FoldIcons.Refresh,
             ) { on -> updater.setPrefs { it.copy(autoCheck = on) } }
+            RowDivider(66.dp)
+            AutoInstallRow(updater)
             if (prefs.autoCheck && !notices) {
                 RowDivider(66.dp)
                 SettingRow(
@@ -206,7 +199,9 @@ fun AboutScreen(updater: Updater, onGuide: () -> Unit) {
         }
 
         Section(title = "Help") {
-            LinkRow("Setup guide", FoldIcons.Play, subtitle = "Every step again: the animation, Side Home and Shizuku") { onGuide() }
+            LinkRow("What's new", FoldIcons.Doc, subtitle = "In ${updater.installed}") { updater.showNews() }
+            RowDivider(66.dp)
+            LinkRow("Setup guide", FoldIcons.Play, subtitle = "Every step again: the animation, Side Home and updates") { onGuide() }
         }
 
         Section(title = "Project") {
@@ -247,7 +242,7 @@ private fun UpdateStatusRow(updater: Updater, state: UpdateState, onCheck: () ->
             Text("Downloading ${state.release.version}", style = MaterialTheme.typography.bodyLarge)
             LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
         }
-        is UpdateState.Installing -> SettingRow("Installing ${state.release.version}", subtitle = "Confirm when Android asks", icon = FoldIcons.Download)
+        is UpdateState.Installing -> SettingRow("Installing ${state.release.version}", subtitle = "Foldate closes for a moment", icon = FoldIcons.Download)
         else -> SettingRow(
             when (state) {
                 UpdateState.Checking -> "Checking…"
@@ -286,35 +281,4 @@ private fun LicenceDialog(asset: String, onClose: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
     )
-}
-
-/** The lines of [markdown] with those wrapped only to fit a file's width joined up again. */
-private fun unwrapped(markdown: String): List<String> {
-    val out = ArrayList<String>()
-    for (line in markdown.lines()) {
-        val t = line.trim()
-        val last = out.lastOrNull().orEmpty()
-        // A gap, a heading or a new item starts afresh; so does whatever follows a gap or a heading.
-        val fresh = t.isEmpty() || t.startsWith("#") || t.startsWith("- ") || last.isEmpty() || last.startsWith("#")
-        if (fresh) out += t else out[out.lastIndex] = "$last $t"
-    }
-    return out
-}
-
-/** A release's notes, written in Markdown for GitHub, as plain text for the prompt. */
-internal fun plainNotes(markdown: String, max: Int = 1_500): String {
-    val text = unwrapped(markdown).joinToString("\n") { line ->
-        val t = line.trimEnd()
-        when {
-            t.startsWith("### ") -> t.removePrefix("### ").uppercase()
-            t.startsWith("## ") -> t.removePrefix("## ")
-            t.startsWith("- ") -> "• " + t.removePrefix("- ")
-            else -> t
-        }
-    }
-        .replace("**", "")
-        .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
-        .replace("`", "")
-        .trim()
-    return if (text.length <= max) text else text.take(max).substringBeforeLast(' ') + "…"
 }

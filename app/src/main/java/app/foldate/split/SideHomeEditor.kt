@@ -57,7 +57,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -103,6 +102,7 @@ import app.foldate.ui.Pill
 import app.foldate.ui.PictureBox
 import app.foldate.ui.RowDivider
 import app.foldate.ui.Section
+import app.foldate.ui.SettingRow
 import app.foldate.ui.SwitchRow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -114,10 +114,10 @@ private enum class Choosing(val title: String) { PICKED("Apps in Side Home"), HI
 
 /** Customize Side Home: a live picture of it, and everything that can be changed. Changes apply at once. */
 @Composable
-internal fun SideHomeEditor(sideHome: SideHomeSettings, launchables: Launchables, icons: IconCache, onClose: () -> Unit) {
+internal fun SideHomeEditor(sideHome: SideHomeSettings, history: SideHistory, launchables: Launchables, icons: IconCache, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     val layout by sideHome.layout.collectAsStateWithLifecycle()
-    val apps by produceState(launchables.ready, launchables) { value = launchables.all() }
+    val apps = launchables.current()
     var choosing by rememberSaveable { mutableStateOf<Choosing?>(null) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -129,14 +129,14 @@ internal fun SideHomeEditor(sideHome: SideHomeSettings, launchables: Launchables
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Preview(layout, launchables, icons) }
                 }
                 PageColumn(Modifier.weight(1f), padding = PaddingValues(start = 20.dp, end = 24.dp, top = 20.dp, bottom = 32.dp)) {
-                    Controls(sideHome, layout, apps, icons) { choosing = it }
+                    Controls(sideHome, history, layout, apps, icons) { choosing = it }
                 }
             }
         } else {
             PageColumn {
                 EditorHeader(onClose)
                 Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) { Preview(layout, launchables, icons) }
-                Controls(sideHome, layout, apps, icons) { choosing = it }
+                Controls(sideHome, history, layout, apps, icons) { choosing = it }
             }
         }
     }
@@ -205,7 +205,14 @@ private fun Preview(layout: SideLayout, launchables: Launchables, icons: IconCac
 }
 
 @Composable
-private fun Controls(sideHome: SideHomeSettings, layout: SideLayout, apps: List<Launchable>?, icons: IconCache, onChoose: (Choosing) -> Unit) {
+private fun Controls(
+    sideHome: SideHomeSettings,
+    history: SideHistory,
+    layout: SideLayout,
+    apps: List<Launchable>?,
+    icons: IconCache,
+    onChoose: (Choosing) -> Unit,
+) {
     fun change(next: SideLayout) = sideHome.setLayout(next)
     Layouts(sideHome, layout)
 
@@ -247,6 +254,18 @@ private fun Controls(sideHome: SideHomeSettings, layout: SideLayout, apps: List<
             Chosen(layout.dockApps, apps, icons, "Choose up to ${SideLayout.MAX_DOCK}", { onChoose(Choosing.DOCK) }) {
                 change(sideHome.layout.value.copy(dockApps = it))
             }
+        }
+        RowDivider()
+        var remembers by remember { mutableStateOf(!history.isEmpty()) }
+        SettingRow(
+            "Forget opened apps",
+            subtitle = if (remembers) {
+                "Side Home remembers the apps you open from it, for suggestions. The list stays on this phone."
+            } else {
+                "Nothing remembered."
+            },
+        ) {
+            TextButton(onClick = { history.clear(); remembers = false }, enabled = remembers) { Text("Clear") }
         }
     }
 

@@ -22,7 +22,7 @@ no account.
 > Product names belong to their owners.
 
 **Contents:** [What it does](#what-it-does) · [Install](#install) · [First run](#first-run) ·
-[Updates](#updates) · [Shizuku boost](#the-shizuku-boost-optional) · [Privacy and safety](#privacy-and-safety) ·
+[Updates](#updates) · [How it follows the hinge](#how-it-follows-the-hinge) · [Privacy and safety](#privacy-and-safety) ·
 [FAQ](#faq) · [Build from source](#build-from-source)
 
 ## What it does
@@ -48,9 +48,14 @@ no account.
 
 ![The always-on cover screen with four looks: your photos behind a clock, a clock in three styles, GIFs, and a message](docs/images/cover.png)
 
-- **Always-on cover screen.** While the phone is open, the screen on its back can keep showing a clock, your pictures
-  as a slideshow, GIFs, a glow or a message. Choose the clock, the brightness and which way up it is. It steps aside
-  for the camera, battery saver and a hot phone. Off until you turn it on.
+- **Always-on cover screen.** While the phone is open, the screen on its back can keep showing a clock over an
+  animation, your pictures as a slideshow, GIFs, a glow or plain black. It steps aside for the camera, battery saver and
+  a hot phone. Off until you turn it on.
+- **Nine animated backgrounds:** Aurora, Silk, Lava lamp, Waves, Night sky, Rain, Snow, Fireflies and Ripples. Set the
+  color, the speed and how much is going on.
+- **Seven clocks:** one line, stacked, outline, flip, ring, dial or in words. Pick the font, thickness, size and color,
+  where it sits, and what goes with it: the date in four styles, the battery, your next alarm, a message.
+- **Start from a ready-made design** and change what you like, with a live preview as you go.
 - **Both screens stay lit while the phone moves**, on phones that allow it. Opening keeps the cover screen on until
   the phone is fully open. Folding brings your app up on the cover screen before the phone shuts, and a small fold
   leaves the inner screen alone. Choose what the cover screen shows meanwhile, and when your app moves.
@@ -90,7 +95,7 @@ every setting it needs, one tap at a time, with a tick as each is done. Skip any
 
 ## Install
 
-Foldate isn't on the Play Store yet. You install it from this page, once; after that it updates itself.
+You install Foldate from this page, once. After that it finds its own updates, and can install them by itself.
 
 1. **Download.** On your phone, open the [latest release](https://github.com/wasimahin/Foldate/releases) and tap
    `Foldate-<version>.apk` under **Assets**.
@@ -98,9 +103,10 @@ Foldate isn't on the Play Store yet. You install it from this page, once; after 
    that app may install apps: allow it, go back, and tap **Install**.
 3. **If a Samsung phone blocks it.** **Auto Blocker** (Settings > Security and privacy > Auto Blocker) stops installs from
    outside the Galaxy Store and Play Store while it's on. Turn it off, install Foldate, and turn it back on.
-4. **If Play Protect warns you.** It may say it doesn't recognise the app, because it's new and not from the Play
-   Store. Choose to install anyway (it may be under **More details**). To check the file first, compare its
-   SHA-256 with `SHA256SUMS.txt` in the release.
+4. **If Play Protect steps in.** It may say it doesn't know the app, because Foldate is new and comes from a download;
+   if it offers a way to go on, that's your choice to make. In some countries Google blocks downloaded apps that include
+   an accessibility service, as Foldate does for Side Home, and there may be no button to continue. Please don't turn Play Protect off for it; [tell us](https://github.com/wasimahin/Foldate/issues/new/choose)
+   your country and what the message said. To check the file yourself, compare its SHA-256 with `SHA256SUMS.txt` in the release.
 5. **Open Foldate.** The guide takes it from there.
 
 ## First run
@@ -146,50 +152,39 @@ everything except Side Home still works.
 
 You can also move the Side Home tile to the front of Quick Settings, so it's always in reach.
 
-**4. The Shizuku boost (optional).** See [below](#the-shizuku-boost-optional).
-
 ## Updates
 
-Foldate updates itself from this project's [releases](https://github.com/wasimahin/Foldate/releases). It looks for
-a new version when you open it and about twice a day in the background, with a notification when one is out. Tap
-**Update**: Foldate downloads it, checks it against GitHub's checksum and hands it to Android's installer, which may ask
-you to confirm. Android only installs an update signed with the same key as the copy you have, so updates can only come
-from this project. Turn checking off, or opt out of betas, in **About**.
+Foldate gets its updates from this project's [releases](https://github.com/wasimahin/Foldate/releases). It looks for a new
+version when you open it and about twice a day in the background. You choose what happens next:
+
+- **Let it update itself.** Turn on **About > Update by itself** (the guide offers it too) and allow Foldate to install
+  its updates when Android asks. New versions then install at a quiet moment, such as overnight, about a day after they
+  come out. A notification says what's new.
+- **Or do it yourself.** A notification says when a version is out and what's in it; tap **Update** on it, or in Foldate.
+  Side Home and the Fold animation tile mention it too, in case you never open Foldate. The first time, Android asks
+  whether Foldate may install apps; after that it's one tap.
+
+Either way, Foldate checks the download against GitHub's checksum, and Android only installs an update signed with the same
+key as the copy you have, so updates can only come from this project. Foldate never installs anything but itself. If your
+phone blocks the install (Samsung's Auto Blocker may, while it's on), Foldate tells you there's an update instead. Turn
+checking off, or opt out of betas, in **About**; **About > What's new** shows what the version you have brought.
 
 **On 0.5.0-beta.4 or earlier and no update showing?** Those versions could miss one for days. Open
 **About > Check now**, or download the latest release from the page above and install it over the old one. Your settings
 stay.
 
-## The Shizuku boost (optional)
+## How it follows the hinge
 
-Foldate works as soon as you install it. If you want the animation to follow the hinge more precisely, you can add
-[Shizuku](https://shizuku.rikka.app/), a free helper app, in about two minutes.
-
-| | No setup | Shizuku boost |
-|---|---|---|
-| Inner screen turns on | As you start opening (Early wake) | As you start opening (Early wake) |
-| Hinge angle | Estimated between a few checkpoints (median error about 9°) | The phone's own hinge reading, about 7 times a second |
-| Pausing partway | The animation may run ahead | The animation pauses with you |
-| Side Home and pairs | Yes | Yes, the same |
-| After a restart | Nothing to do | Open Shizuku and tap Start again |
-
-Why the difference: Samsung phones only give normal apps a coarse hinge sensor (0°, 90° or 180°), so without Shizuku
-Foldate estimates the angle in between. If your phone's sensor reports every angle, Foldate uses it directly and you
-don't need Shizuku. Both modes can turn the inner screen on early, through the phone's own
-screen-state command, which Android lets any app run. Shizuku runs a small helper with the same access as a USB
-debugging connection, which can also read the phone's precise hinge log. The measurements behind this are in
+Nothing to set up. If your phone's hinge sensor reports every angle, Foldate uses it directly. Samsung phones only give
+apps a few positions (0°, 90° and 180°), so there Foldate estimates the angle in between, typically about 9° off. Stop
+partway and the animation may run a little ahead of your hand. The measurements behind this are in
 [docs/research/hinge-and-motion.md](docs/research/hinge-and-motion.md).
 
-To set it up (Foldate walks you through this in the guide and in **Flow > Speed**):
+Foldate also turns the inner screen on as you start opening the phone, through the phone's own screen-state command,
+which Android lets any app run. Set how quickly, or turn it off, in **Flow > Speed**.
 
-1. Install [Shizuku](https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api) from the Play Store.
-2. Turn on **Developer options**: Settings > About phone (then **Software information** on Samsung phones),
-   tap **Build number** 7 times.
-3. Open Shizuku and start it with **Wireless debugging** (Wi-Fi needed). The first time, pair it using the steps
-   Shizuku shows.
-4. Back in Foldate, tap **Allow Foldate**. **Shizuku boost** then shows **On**.
-
-After you restart the phone, open Shizuku and tap **Start** again. Until you do, Foldate uses no-setup mode.
+**Used the Shizuku boost before?** It's gone, and there's nothing to do: the animation carries on without it, going by the
+estimate above on Samsung phones. If you installed Shizuku only for Foldate, you can uninstall it.
 
 ## Privacy and safety
 
@@ -205,10 +200,8 @@ After you restart the phone, open Shizuku and tap **Start** again. Until you do,
 - For Early wake, Foldate runs the phone's screen-state command (`cmd device_state print-state`, `state <id>` and
   `state reset`). It only ever resets a request it made itself, remembers its request so it can clean up after a
   crash, and the phone cancels the request when you close it.
-- With Shizuku, Foldate's helper does only two things: reads the hinge lines of the system log, and runs that same
-  short allowlist of screen-state commands (plus `print-states`). It resets the screen state if Foldate stops or
-  crashes. Anything more is a security bug: see [SECURITY.md](SECURITY.md).
-- Releases are built and signed by GitHub Actions from the tagged source, and each one lists its APK's SHA-256.
+- Releases are built and signed by GitHub Actions from the tagged source, and each one lists its APK's SHA-256. Foldate
+  won't install an update it can't check against that.
 - If a screen ever seems stuck on the wrong panel, fold and unfold the phone, or restart it.
 
 ## FAQ
@@ -226,10 +219,9 @@ Tried it on another phone? [Tell us how it went](https://github.com/wasimahin/Fo
 **The animation opens the wrong way.** Under **Flow > Animation**, choose a **Direction**: with the fold, side to side, or
 up and down. Please also report it with your model, since Foldate should get this right by itself.
 
-**Does it drain the battery?** No-setup mode listens to events Android already sends, and the animation only draws
-while the hinge moves. The Shizuku helper reads a filtered log, which costs very little. The always-on cover screen
-does use battery, because it keeps a second screen lit. A dark background and low brightness use the least, or
-choose **Only while charging**.
+**Does it drain the battery?** For the fold animation, Foldate listens to events Android already sends and draws only
+while the hinge moves. The always-on cover screen does use battery, because it keeps a second screen lit. A black
+background and low brightness use the least, an animated background the most. Or choose **Only while charging**.
 
 **The screen goes dark for a moment when I fold.** Android turns both screens off while it moves your app from one to
 the other, and no app can remove that. Foldate starts the move while your hand is still closing the phone, so it's
@@ -253,7 +245,8 @@ Android shows its standard "full control" warning for every accessibility servic
 
 **What do the other permissions do?** Notifications (optional) show that the animation is on, with a Turn off
 button, and tell you when an update is out. "Run in the background" (optional, from **Keep it running**) stops
-battery saving from closing Foldate, which would stop the animation. Internet is only for update checks.
+battery saving from closing Foldate, which would stop the animation. Internet is only for updates. "Install apps" is for
+Foldate's own updates and nothing else.
 
 **Side Home doesn't open.** Open the **Split** tab: it shows what's left to set up, step by step. Foldate split
 screen must be on in Accessibility settings; for the bars, **Bars under each half** must be on, and for the tile,
@@ -276,7 +269,7 @@ The preview in Flow shows the glass the way your phone will draw it.
 
 **How do I see the guide again?** **About > Setup guide**.
 
-**Why isn't it on the Play Store?** Not yet. Releases come out on GitHub first while Foldate is in beta.
+**Is it on the Play Store?** No. Foldate comes out here, on GitHub, and gets its [updates](#updates) from here.
 
 ## Report a problem or contribute
 
@@ -303,8 +296,6 @@ Foldate is free software under the [GNU General Public License v3.0 or later](LI
 © 2026 Wasi Mahin and the Foldate contributors.
 
 It builds on:
-- [Shizuku](https://github.com/RikkaApps/Shizuku) and the [Shizuku API](https://github.com/RikkaApps/Shizuku-API)
-  (MIT) by RikkaW and contributors.
 - [AndroidHiddenApiBypass](https://github.com/LSPosed/AndroidHiddenApiBypass) (Apache-2.0) by LSPosed.
 - AndroidX, Jetpack Compose and Kotlin (Apache-2.0).
 - Measurements published by other foldable projects, credited in

@@ -157,7 +157,7 @@ private const val COVER_DIM_DEG = 150f
 /** The dimmest an open phone's cover screen gets with the slider all the way up: still just lit. */
 const val COVER_MAX_DIM = 0.92f
 
-/** No-setup mode's floor under a late reveal: eased out over [LATE_REVEAL_MS], whatever the estimate does. */
+/** The floor under a late reveal when the angle is estimated: eased out over [LATE_REVEAL_MS], whatever the estimate does. */
 fun timedReveal(sinceMs: Long): Float {
     val x = (sinceMs / LATE_REVEAL_MS.toFloat()).coerceIn(0f, 1f)
     return 1f - (1f - x).pow(2f)

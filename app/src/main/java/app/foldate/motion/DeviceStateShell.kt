@@ -9,11 +9,10 @@ import java.util.concurrent.TimeUnit
 /**
  * Sends `cmd device_state` commands. Android's screen-state service answers the same commands as
  * `adb shell cmd device_state`, and its command handler takes them from any caller and carries them out as the
- * system itself, so this works from Foldate's own process and from the Shizuku helper alike.
+ * system itself, so this works from Foldate's own process.
  *
  * The fast way is the shell-command transaction straight to the service's binder, which is what the `cmd` tool
  * does, without starting a process (a few ms instead of tens). Running `cmd` is the fallback.
- * No Android context needed, so the Shizuku helper uses it too.
  */
 object DeviceStateShell {
     const val ROUTE_BINDER = "binder"

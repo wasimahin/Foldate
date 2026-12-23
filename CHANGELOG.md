@@ -5,9 +5,36 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Changed
+## [0.5.0-beta.6] - 2026-12-22
 
+Your cover screen gets animations, new clocks and a page to design it. Foldate can keep itself up to date. And Shizuku
+is no longer needed.
+
+### Added
+- **Animated backgrounds** for the always-on cover screen: Aurora, Silk, Lava lamp, Waves, Night sky, Rain, Snow, Fireflies
+  and Ripples, each with its color, speed and amount.
+- **New clocks:** outline, flip, ring, dial and the time in words, beside one line and stacked. Choose the font, thickness,
+  size and color, 12 or 24 hours, and seconds where they fit.
+- **More beside the clock:** the date in four styles, your next alarm, the text's size, and where it all sits.
+- **Ready-made designs** to start from, and a **Customize** page with a live preview.
+- **Update by itself** (in About): Foldate installs new versions at a quiet moment, such as overnight, about a day after
+  they come out. Off until you turn it on.
+- **New versions are harder to miss:** the notification says what's new and has an Update button, you're reminded once if
+  you missed it, and Side Home and the Fold animation tile mention it too.
+- **What's new** shows once after an update, and any time from About.
+- **Forget opened apps** (Split > Customize Side Home) clears the apps Side Home remembers.
+
+### Changed
+- **Shizuku is gone.** Hardly anything depended on it any more, and it was the only part with deeper access to your phone.
+  If you used it, there's nothing to do: the animation carries on, though on Samsung phones it goes by an estimate of the
+  hinge's angle, as it does for everyone else. You can uninstall Shizuku if you had it only for Foldate.
 - Foldate is for foldables in general: the guide and the app's text no longer speak of one phone.
+- **Updating takes one tap.** Once Foldate may install updates, Android no longer asks about each one, and Foldate opens
+  again by itself afterwards.
+- An update that GitHub gives no checksum for is refused, and a downloaded update is deleted once it's installed.
+
+### Fixed
+- Apps you install or remove while Foldate is running now show up in, or leave, Side Home and the app pickers right away.
 
 ## [0.5.0-beta.5.1] - 2026-12-21
 

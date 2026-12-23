@@ -233,7 +233,7 @@ class MotionSession(
     var alwaysAllowed = true
 
     /**
-     * The angle is estimated between checkpoints (no-setup mode) rather than measured. A rest can't be seen before
+     * The angle is estimated between checkpoints rather than measured. A rest can't be seen before
      * the inner screen is on, and the reveal also has a timed floor so a stalled estimate never leaves it half done.
      */
     var estimated = false
@@ -856,7 +856,7 @@ class MotionSession(
         const val FOLD_LOW_DEG = 35
         const val FOLD_LOW_REST_MS = 3_000L
 
-        /** No-setup mode: the shortest quiet spell taken as a rest. */
+        /** With an estimated angle: the shortest quiet spell taken as a rest. */
         const val ESTIMATE_REST_MS = 2_500L
         const val SLOW_FRAME_MS = 25L
 

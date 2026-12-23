@@ -7,7 +7,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The hinge angle for no-setup mode. Plain apps only get checkpoints: screen-state commits (TENT as the phone
+ * The hinge angle, as far as an app can tell. On Samsung phones apps only get checkpoints: screen-state commits (TENT as the phone
  * starts to open from the cover screen, OPENED at about 92°, CLOSED at about 5°; from sleep One UI commits OPENED
  * straight away, at about 5°) and the public hinge sensor, which reports 0, 90 or 180 and does it late (90 at about
  * 60° opening and 125° folding; 180 at about 170°). Which way a 90 means depends on the reading before it: from 0

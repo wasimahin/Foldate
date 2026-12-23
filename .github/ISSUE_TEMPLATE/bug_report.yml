@@ -29,16 +29,6 @@ body:
       placeholder: "0.4.0"
     validations:
       required: true
-  - type: dropdown
-    id: mode
-    attributes:
-      label: Mode
-      options:
-        - No setup (standard)
-        - Shizuku boost
-        - Not sure
-    validations:
-      required: true
   - type: textarea
     id: what
     attributes:

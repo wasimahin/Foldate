@@ -24,7 +24,6 @@ import android.view.Choreographer
 import app.foldate.FoldateApp
 import app.foldate.MainActivity
 import app.foldate.R
-import app.foldate.power.BoostState
 import app.foldate.split.SplitAccess
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
@@ -40,9 +39,6 @@ import kotlinx.coroutines.launch
  * Live mode: follows the hinge through a [PowerLink], runs [MotionSession], draws [VeilOverlay], holds the
  * screen's rotation around each animation and carries out Early wake. Everything runs on one high-priority
  * thread so the app's own UI can't make it stutter.
- *
- * The feed follows the Shizuku boost by itself: it moves to Shizuku when the boost is ready, and back to no-setup
- * mode when Shizuku stops or its helper doesn't answer, so the animation keeps working either way.
  */
 class MotionService : Service(), Choreographer.FrameCallback {
 
@@ -52,13 +48,8 @@ class MotionService : Service(), Choreographer.FrameCallback {
     private lateinit var session: MotionSession
     private val main = Handler(Looper.getMainLooper())
 
-    /** The current feed. Replaced on the main thread; read from the motion thread. */
+    /** Where the hinge comes from and screen switches go. */
     @Volatile private lateinit var link: PowerLink
-    private var kind = LinkKind.STANDARD
-
-    /** The Shizuku helper failed while the boost looked ready; stay on no-setup mode until the boost changes. */
-    private var shizukuFailed = false
-    private var lastBoost: BoostState? = null
 
     private var overlay: VeilOverlay? = null
 
@@ -105,11 +96,6 @@ class MotionService : Service(), Choreographer.FrameCallback {
                 kick()
             }
         }
-    }
-
-    /** No answer from the Shizuku helper this long after starting it: fall back to no-setup mode. */
-    private val shizukuTimeout = Runnable {
-        if (kind == LinkKind.SHIZUKU && !hub.status.value.connected) fallBack("its helper didn't start")
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -179,7 +165,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
             }
         }
 
-        useLink(desired())
+        connect()
         // Foldate mostly works without being opened, so look for updates from here too. The wait stands still while the
         // phone sleeps, so it's short; the updater keeps the time and asks GitHub about twice a day.
         scope.launch {
@@ -188,17 +174,6 @@ class MotionService : Service(), Choreographer.FrameCallback {
                 delay(UPDATE_CHECK_DELAY_MS)
                 updater.checkInBackground()
                 delay(UPDATE_CHECK_EVERY_MS)
-            }
-        }
-        scope.launch(Dispatchers.Main) {
-            hub.boost.state.collect { state ->
-                if (state != lastBoost) {
-                    // Shizuku started, stopped or was allowed: give it a fresh try.
-                    if (lastBoost != null) shizukuFailed = false
-                    lastBoost = state
-                }
-                val want = desired()
-                if (want != kind) useLink(want)
             }
         }
     }
@@ -213,7 +188,6 @@ class MotionService : Service(), Choreographer.FrameCallback {
 
     override fun onDestroy() {
         scope.cancel()
-        main.removeCallbacks(shizukuTimeout)
         runCatching { unregisterReceiver(screenReceiver) }
         runCatching { getSystemService(PowerManager::class.java).removeThermalStatusListener(thermal) }
         // Let go of any request and remove the overlay on the motion thread before the link closes.
@@ -239,98 +213,45 @@ class MotionService : Service(), Choreographer.FrameCallback {
         super.onDestroy()
     }
 
-    // ── Feeds (main thread) ──────────────────────────────────────────────────
+    // ── The feed (main thread) ───────────────────────────────────────────────
 
-    private fun desired(): LinkKind {
-        val want = hub.desiredLink()
-        return if (want == LinkKind.SHIZUKU && shizukuFailed) LinkKind.STANDARD else want
-    }
-
-    /** Start [next] as the feed, closing the current one cleanly first. */
-    private fun useLink(next: LinkKind) {
-        main.removeCallbacks(shizukuTimeout)
-        if (::link.isInitialized) {
-            val done = CountDownLatch(1)
-            handler.post {
-                // Let go of any Early wake request through the old feed and clear the animation.
-                session.shutdown(now(), actions)
-                perform()
-                overlay?.detach()
-                cover?.detach()
-                holdRotation(false)
-                done.countDown()
-            }
-            done.await(500, TimeUnit.MILLISECONDS)
-            link.stop()
-        }
-        kind = next
-        val l = when (next) {
-            LinkKind.SHIZUKU -> ShizukuLink(this)
+    private fun connect() {
+        val kind = hub.linkKind
+        val l = when (kind) {
+            LinkKind.PHONE -> StandardLink(this)
             LinkKind.BRIDGE -> BridgeLink()
-            LinkKind.STANDARD -> StandardLink(this)
         }
         link = l
         handler.post {
             session.early.enabled = settings.earlyWake && l.canSwitchScreens
             session.estimated = !l.exactAngle
         }
-        val waiting = when (next) {
-            LinkKind.SHIZUKU -> "Starting the Shizuku helper…"
-            LinkKind.BRIDGE -> "Waiting for the bridge on your Mac…"
-            LinkKind.STANDARD -> "Starting…"
-        }
-        hub.setStatus { LiveStatus(running = true, link = next, feed = waiting, overlayFlag = it.overlayFlag) }
-        Log.i(TAG, "feed: ${next.label}")
-        // Already in the foreground, so this only updates the notification (no notification permission needed).
-        runCatching { startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) }
-        if (next == LinkKind.SHIZUKU) main.postDelayed(shizukuTimeout, SHIZUKU_START_MS)
-        l.start(Feed(l))
-    }
-
-    /** The boost is on but its helper isn't working: keep the animation going without it. */
-    private fun fallBack(why: String) {
-        if (kind != LinkKind.SHIZUKU) return
-        Log.w(TAG, "Shizuku boost not working ($why), using no-setup mode")
-        shizukuFailed = true
-        useLink(LinkKind.STANDARD)
-        hub.setStatus { it.copy(error = "The Shizuku boost isn't working right now ($why), so Foldate is using no-setup mode.") }
-    }
-
-    /** Passes on what one feed says, and ignores it once that feed has been replaced. */
-    private inner class Feed(private val owner: PowerLink) : PowerLink.Listener {
-        private fun current() = link === owner
-
-        override fun onConnected(info: String) {
-            if (current()) connected(owner, info)
-        }
-
-        override fun onLine(line: String) {
-            if (current()) onLine(owner, line)
-        }
-
-        override fun onDisconnected(why: String) {
-            if (current()) disconnected(owner, why)
-        }
+        val waiting = if (kind == LinkKind.BRIDGE) WAITING_FOR_BRIDGE else "Starting…"
+        hub.setStatus { LiveStatus(running = true, link = kind, feed = waiting, overlayFlag = it.overlayFlag) }
+        Log.i(TAG, "feed: ${kind.label}")
+        l.start(object : PowerLink.Listener {
+            override fun onConnected(info: String) = connected(info)
+            override fun onLine(line: String) = this@MotionService.onLine(line)
+            override fun onDisconnected(why: String) = disconnected(why)
+        })
     }
 
     // ── Feed events (feed threads) ───────────────────────────────────────────
 
-    private fun connected(owner: PowerLink, info: String) {
-        main.removeCallbacks(shizukuTimeout)
+    private fun connected(info: String) {
         Log.i(TAG, "connected: $info")
         hub.setStatus { it.copy(connected = true, feed = info, error = null) }
         // Start clean: let go of a request of ours a crash may have left behind, then learn this phone's state ids.
-        owner.run(DeviceStateCommand.Reset)
-        owner.run(DeviceStateCommand.PrintStates) { _, out ->
+        link.run(DeviceStateCommand.Reset)
+        link.run(DeviceStateCommand.PrintStates) { _, out ->
             val states = HingeLog.parseStates(out)
-            owner.run(DeviceStateCommand.PrintState) { _, cur ->
+            link.run(DeviceStateCommand.PrintState) { _, cur ->
                 val name = HingeLog.parseCurrentState(cur, states)
                 handler.post {
-                    if (link !== owner) return@post
                     session.states = states
                     session.coverAwake = isAwake()
-                    // The no-setup link only knows whether it can switch screens once it has started.
-                    session.early.enabled = settings.earlyWake && owner.canSwitchScreens
+                    // [StandardLink] only knows whether it can switch screens once it has started.
+                    session.early.enabled = settings.earlyWake && link.canSwitchScreens
                     session.start(name)
                     relaxed = false
                     look()
@@ -338,10 +259,10 @@ class MotionService : Service(), Choreographer.FrameCallback {
                     hub.setStatus {
                         it.copy(
                             states = states.entries.sortedBy { e -> e.value }.joinToString { e -> "${e.key} ${e.value}" },
-                            canSwitch = owner.canSwitchScreens && states.containsKey("OPENED"),
-                            canLightBoth = owner.canSwitchScreens && states.containsKey(BOTH_STATE),
+                            canSwitch = link.canSwitchScreens && states.containsKey("OPENED"),
+                            canLightBoth = link.canSwitchScreens && states.containsKey(BOTH_STATE),
                             earlyWake = when {
-                                !owner.canSwitchScreens -> "This phone doesn't let Foldate switch screens"
+                                !link.canSwitchScreens -> "This phone doesn't let Foldate switch screens"
                                 states.containsKey("OPENED") -> "Ready (now ${name ?: "unknown"})"
                                 else -> "This phone has no OPENED state"
                             },
@@ -352,10 +273,9 @@ class MotionService : Service(), Choreographer.FrameCallback {
         }
     }
 
-    private fun onLine(owner: PowerLink, line: String) {
+    private fun onLine(line: String) {
         val at = now()
         handler.post {
-            if (link !== owner) return@post
             // All of it can change at any moment (a fold may lock the phone), and a fold starts on an angle line.
             allow()
             session.onLine(line, at, actions)
@@ -387,27 +307,24 @@ class MotionService : Service(), Choreographer.FrameCallback {
 
     private val lookAgain = Runnable { look() }
 
-    private fun disconnected(owner: PowerLink, why: String) {
+    private fun disconnected(why: String) {
         Log.i(TAG, "disconnected: $why")
         handler.post {
-            if (link !== owner) return@post
-            // The bridge and the Shizuku helper reset the phone's state on their side when the connection drops.
+            // The bridge resets the phone's state on its side when the connection drops.
             session.shutdown(now(), ArrayList())
             overlay?.detach()
             cover?.detach()
             holdRotation(false)
         }
         hub.setStatus {
-            val feed = when (it.link) {
-                LinkKind.BRIDGE -> {
-                    val lost = if (it.connected) " The connection dropped; the bridge reset the phone's screen state." else ""
-                    "Waiting for the bridge on your Mac…$lost"
-                }
-                else -> why
+            val feed = if (it.link == LinkKind.BRIDGE) {
+                val lost = if (it.connected) " The connection dropped; the bridge reset the phone's screen state." else ""
+                "$WAITING_FOR_BRIDGE$lost"
+            } else {
+                why
             }
             it.copy(connected = false, feed = feed)
         }
-        if (owner is ShizukuLink) main.post { if (link === owner) fallBack(why) }
     }
 
     /** Send a pending Early wake request at its exact time, not on the next frame. */
@@ -619,11 +536,10 @@ class MotionService : Service(), Choreographer.FrameCallback {
         val stop = PendingIntent.getService(
             this, 1, Intent(this, MotionService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
-        val mode = if (kind == LinkKind.SHIZUKU) "with the Shizuku boost" else "in no-setup mode"
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Fold animation is on")
-            .setContentText("Following the hinge $mode")
+            .setContentText("Following the hinge")
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Turn off", stop).build())
             .setOngoing(true)
@@ -635,7 +551,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
         private const val CHANNEL = "live_motion"
         private const val NOTIFICATION_ID = 7
         private const val ACTION_STOP = "app.foldate.motion.STOP"
-        private const val SHIZUKU_START_MS = 6_000L
+        private const val WAITING_FOR_BRIDGE = "Waiting for the bridge on your Mac…"
         private const val UPDATE_CHECK_DELAY_MS = 60_000L
         private const val UPDATE_CHECK_EVERY_MS = 30 * 60_000L
 

@@ -36,7 +36,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -97,10 +96,10 @@ import kotlin.math.min
 
 /** Split: Side Home beside any app, pairs that open side by side in one tap, and tips for One UI's own split screen. */
 @Composable
-fun SplitScreen(store: PairStore, launchables: Launchables, icons: IconCache, sideHome: SideHomeSettings) {
+fun SplitScreen(store: PairStore, launchables: Launchables, icons: IconCache, sideHome: SideHomeSettings, history: SideHistory) {
     val context = LocalContext.current
     val pairs by store.pairs.collectAsStateWithLifecycle()
-    val apps by produceState<List<Launchable>?>(null) { value = launchables.all() }
+    val apps = launchables.current()
     val labels = remember(apps) { apps.orEmpty().associate { it.pkg to it.label } }
     fun label(pkg: String) = labels[pkg] ?: PairLauncher.label(context, pkg)
 
@@ -109,7 +108,7 @@ fun SplitScreen(store: PairStore, launchables: Launchables, icons: IconCache, si
     var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     var customizing by rememberSaveable { mutableStateOf(false) }
     if (customizing) {
-        SideHomeEditor(sideHome, launchables, icons) { customizing = false }
+        SideHomeEditor(sideHome, history, launchables, icons) { customizing = false }
         return
     }
 

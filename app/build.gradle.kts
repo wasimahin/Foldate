@@ -5,13 +5,13 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Release signing: keystore.properties next to settings.gradle.kts (local, never committed) or FOLDATE_* environment
-// variables (CI). Without either, release builds fall back to the debug key so they still install for testing.
+// Release signing: keystore.properties next to settings.gradle.kts (local, never committed). Without it, release builds
+// fall back to the debug key so they still install for testing. GitHub's releases are built with -Pfoldate.unsigned and
+// signed afterwards, in a job of their own (.github/workflows/release.yml).
 val signing = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
-fun signingValue(key: String, env: String): String? = signing.getProperty(key) ?: System.getenv(env)
-val releaseStore: String? = signingValue("storeFile", "FOLDATE_KEYSTORE")
+val unsigned = providers.gradleProperty("foldate.unsigned").isPresent
 
 android {
     namespace = "app.foldate"
@@ -24,19 +24,20 @@ android {
         applicationId = "app.foldate"
         minSdk = 34
         targetSdk = 37
-        versionCode = 14
-        versionName = "0.5.0-beta.5.1"
+        versionCode = 15
+        versionName = "0.5.0-beta.6"
         buildConfigField("boolean", "BRIDGE", "false")
         buildConfigField("String", "UPDATE_REPO", "\"wasimahin/Foldate\"")
+        buildConfigField("String", "UPDATE_API", "\"https://api.github.com\"")
     }
 
     signingConfigs {
-        if (releaseStore != null) {
+        if (signing.containsKey("storeFile")) {
             create("release") {
-                storeFile = file(releaseStore)
-                storePassword = signingValue("storePassword", "FOLDATE_KEYSTORE_PASSWORD")
-                keyAlias = signingValue("keyAlias", "FOLDATE_KEY_ALIAS")
-                keyPassword = signingValue("keyPassword", "FOLDATE_KEY_PASSWORD")
+                storeFile = file(signing.getProperty("storeFile"))
+                storePassword = signing.getProperty("storePassword")
+                keyAlias = signing.getProperty("keyAlias")
+                keyPassword = signing.getProperty("keyPassword")
             }
         }
     }
@@ -47,9 +48,16 @@ android {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
             buildConfigField("String", "UPDATE_REPO", "\"\"")
+            // Updating can be tested against a computer standing in for GitHub (docs/development.md).
+            val standIn = providers.gradleProperty("foldate.updatesFrom").orNull
+            if (standIn != null) {
+                buildConfigField("String", "UPDATE_REPO", "\"wasimahin/Foldate\"")
+                buildConfigField("String", "UPDATE_API", "\"$standIn\"")
+            }
+            manifestPlaceholders["cleartext"] = standIn != null
         }
         release {
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = if (unsigned) null else signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -70,8 +78,43 @@ android {
 
     buildFeatures {
         compose = true
-        aidl = true
         buildConfig = true
+    }
+}
+
+// What's new in this version, for the app to show after an update: its section of the changelog.
+abstract class WhatsNewTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val changelog: RegularFileProperty
+
+    /** The sections to look for, the first that has anything in it wins. */
+    @get:Input
+    abstract val sections: ListProperty<String>
+
+    @get:OutputDirectory
+    abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val lines = changelog.get().asFile.readLines()
+        val notes = sections.get().firstNotNullOfOrNull { name ->
+            val from = lines.indexOfFirst { it.startsWith("## [$name]") }
+            if (from < 0) return@firstNotNullOfOrNull null
+            lines.drop(from + 1).takeWhile { !it.startsWith("## [") }.joinToString("\n").trim().ifEmpty { null }
+        }.orEmpty()
+        out.get().asFile.apply { mkdirs() }.resolve("whats_new.md").writeText(notes)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val version = android.defaultConfig.versionName!!
+        val task = tasks.register<WhatsNewTask>("whatsNew" + variant.name.replaceFirstChar { it.uppercase() }) {
+            changelog = rootProject.file("CHANGELOG.md")
+            sections = if (variant.buildType == "debug") listOf("Unreleased", version) else listOf(version, "Unreleased")
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(task, WhatsNewTask::out)
     }
 }
 
@@ -87,8 +130,6 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.hiddenapibypass)
-    implementation(libs.shizuku.api)
-    implementation(libs.shizuku.provider)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)

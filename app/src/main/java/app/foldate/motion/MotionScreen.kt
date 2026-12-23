@@ -118,9 +118,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.foldate.BuildConfig
-import app.foldate.power.Boost
-import app.foldate.power.ShizukuSetup
-import app.foldate.power.BoostState
 import app.foldate.ui.ChoiceBlock
 import app.foldate.ui.FoldIcons
 import app.foldate.ui.Hint
@@ -131,7 +128,6 @@ import app.foldate.ui.RowDivider
 import app.foldate.ui.Section
 import app.foldate.ui.Segmented
 import app.foldate.ui.SettingRow
-import app.foldate.ui.StatusPill
 import app.foldate.ui.SwitchRow
 import app.foldate.ui.theme.brandBrush
 import kotlin.math.cos
@@ -251,14 +247,14 @@ private fun PreviewCard(settings: MotionSettings) {
                         rig.playUnfold(SystemClock.uptimeMillis())
                     },
                     modifier = Modifier.weight(1f),
-                ) { PlayLabel("Play an unfold") }
+                ) { PlayLabel("Unfold") }
                 FilledTonalButton(
                     onClick = {
                         playing = true
                         rig.playFold(SystemClock.uptimeMillis())
                     },
                     modifier = Modifier.weight(1f),
-                ) { PlayLabel("Play a fold") }
+                ) { PlayLabel("Fold") }
             }
         }
     }
@@ -1115,13 +1111,12 @@ private fun LiveCard(hub: MotionHub, settings: MotionSettings) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         canOverlay = hub.canDrawOverlays()
         unrestricted = runsUnrestricted(context)
-        hub.boost.refresh()
         if (enableWhenAllowed && canOverlay) {
             enableWhenAllowed = false
             turnOn()
         }
     }
-    // The service picks its own feed (and moves to Shizuku and back by itself); this only makes sure it runs.
+    // Only makes sure it runs.
     LaunchedEffect(settings.live, status.running, canOverlay) {
         if (settings.live && canOverlay && !status.running) MotionService.start(context)
     }
@@ -1250,72 +1245,28 @@ private fun liveLine(on: Boolean, status: LiveStatus): String = when {
     !on -> "Off"
     !status.running -> "Starting…"
     !status.connected -> status.feed.ifEmpty { "Starting…" }
-    status.link == LinkKind.SHIZUKU -> "On, with the Shizuku boost"
     status.link == LinkKind.BRIDGE -> "On, through the Mac bridge"
-    else -> "On, with no setup"
+    else -> "On, following your hinge"
 }
 
-/** How quickly the inner screen wakes: the optional Shizuku boost and early wake. */
+/** How quickly the inner screen wakes, on phones that let Foldate wake it. */
 @Composable
 private fun SpeedSection(hub: MotionHub, settings: MotionSettings) {
     val status by hub.status.collectAsStateWithLifecycle()
-    val boost by hub.boost.state.collectAsStateWithLifecycle()
+    // Until the animation has started, Foldate can't tell whether this phone allows it.
+    if (status.connected && !status.canSwitch) return
     Section(title = "Speed") {
-        BoostRows(hub.boost, boost, noSetupWakes = status.link == LinkKind.STANDARD && status.canSwitch)
-        if (status.canSwitch) {
+        SwitchRow(
+            "Wake the inner screen early",
+            settings.earlyWake,
+            subtitle = "Turns it on as you start opening",
+            icon = FoldIcons.Timer,
+        ) { want -> hub.settings.update { it.copy(earlyWake = want) } }
+        if (settings.earlyWake) {
             RowDivider(64.dp)
-            SwitchRow(
-                "Wake the inner screen early",
-                settings.earlyWake,
-                subtitle = "Turns it on as you start opening",
-                icon = FoldIcons.Timer,
-            ) { want -> hub.settings.update { it.copy(earlyWake = want) } }
-            if (settings.earlyWake) {
-                RowDivider(64.dp)
-                ChoiceBlock("How quickly", WakeSpeed.entries, settings.wakeSpeed, { it.label }, subtitle = settings.wakeSpeed.blurb) { v ->
-                    hub.settings.update { it.copy(wakeSpeed = v) }
-                }
+            ChoiceBlock("How quickly", WakeSpeed.entries, settings.wakeSpeed, { it.label }, subtitle = settings.wakeSpeed.blurb) { v ->
+                hub.settings.update { it.copy(wakeSpeed = v) }
             }
-        }
-    }
-}
-
-/** The optional Shizuku boost, one step at a time. */
-@Composable
-private fun BoostRows(boost: Boost, state: BoostState, noSetupWakes: Boolean) {
-    val c = MaterialTheme.colorScheme
-    val ready = state == BoostState.READY
-    SettingRow(
-        "Shizuku boost",
-        subtitle = if (ready) "Reading the exact hinge angle" else "Optional, for the smoothest animation",
-        icon = FoldIcons.Bolt,
-        iconTint = if (ready) c.tertiary else c.primary,
-    ) {
-        StatusPill(if (ready) "On" else "Off", if (ready) c.tertiary else c.onSurfaceVariant)
-    }
-    Column(Modifier.padding(start = 64.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (ready) {
-            Hint(
-                "The animation follows your hand all the way and pauses when you pause. After you restart your " +
-                    "phone, open Shizuku and tap Start again; until then Foldate uses no-setup mode.",
-            )
-        } else {
-            ShizukuSetup(
-                boost,
-                state,
-                why =
-                    if (noSetupWakes) {
-                        "Foldate already turns the inner screen on as you start opening. Between the few checkpoints " +
-                            "Android gives apps it estimates the hinge angle, so if you pause partway the animation " +
-                            "may run ahead. Shizuku, a free helper app, lets Foldate read the exact angle. Setup " +
-                            "takes about two minutes, once."
-                    } else {
-                        "Without setup, your phone may turn the inner screen on only about halfway open, so the animation plays " +
-                            "over the second half of the movement. Shizuku, a free helper app, lets Foldate read the " +
-                            "exact angle and turn the inner screen on as you start opening. Setup takes about two " +
-                            "minutes, once."
-                    },
-            )
         }
     }
 }

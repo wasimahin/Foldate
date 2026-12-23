@@ -5,10 +5,10 @@ your phone.
 
 ## Network
 
-Foldate's only network use is checking for updates: it asks `api.github.com` for this project's release list and,
-if you choose to update, downloads the APK from GitHub. It checks when you open Foldate and about twice a day in the
-background. GitHub sees the request like any web request (your IP address and that it
-came from Foldate). Turn it off in **About > Check automatically**.
+Foldate's only network use is updating itself: it asks `api.github.com` for this project's release list and downloads
+the APK from GitHub when you tap **Update**, or by itself if you turn on **About > Update by itself**. It checks when you
+open Foldate and about twice a day in the background. GitHub sees the request like any web request (your IP address and
+that it came from Foldate). Turn it all off in **About > Check automatically**.
 
 ## Permissions
 
@@ -18,12 +18,13 @@ came from Foldate). Turn it off in **About > Check automatically**.
 | Foreground service | Keeps following the hinge while you use other apps |
 | Internet | Update checks and downloads from GitHub, nothing else |
 | See whether you're online | Lets the background update check wait until there's a connection |
-| Install apps | Installs an update you've chosen by tapping **Update**. Android asks you to confirm the first one, and may let later ones through without asking again |
-| Notifications (optional) | Shows that the fold animation is on, with a Turn off button, and tells you when an update is out. Foldate asks once |
+| Install apps | Installs Foldate's own updates, never another app: when you tap **Update**, or by itself if you turn that on. Works only once you allow it in Android's settings |
+| Update without asking each time | Once you've allowed the above, Android doesn't ask again for each of Foldate's own updates |
+| Notifications (optional) | Shows that the fold animation is on, with a Turn off button, and tells you when an update is out or has installed itself |
 | Run in the background (optional) | Stops battery saving from closing Foldate and its animation. Only if you tap **Keep it running** |
+| Start after a restart | Brings the fold animation back after you restart the phone, if you had it on |
 | App list (launchable apps only) | Side Home shows your apps, and the Split tab lets you pick apps to pair |
 | Accessibility service, "Foldate split screen" (optional) | For Side Home: reads where windows are, which app each belongs to (its package name) and the split divider's controls; draws a bar under each half of a split and passes a tap on a bar on to the app under it; and plays the drag or tap that places Side Home or works the divider, only when you swipe up a bar or tap the tile. For Side Home it doesn't read what apps show, and it never types. With the bars off and the tile out of Quick Settings, it receives nothing. It also takes the screen picture described below, only if you choose that look. Only if you turn it on in Accessibility settings |
-| Shizuku (optional) | Reads the fold lines of the system log and switches screens early. Nothing else. Only if you install Shizuku and allow Foldate |
 
 ## Pictures of your screen
 
@@ -48,11 +49,13 @@ Whatever you put on the always-on cover screen, your message included, can be se
 While you fold the phone, Foldate reads its motion sensors (gyroscope and magnetometer) to tell how far your hand has
 really moved it. They're off the rest of the time, need no permission, and what they read isn't kept. While the always-on
 cover screen is on, Foldate asks Android whether any app is using a camera, so it can step aside. It only learns that a
-camera is in use; it can't see what the camera sees.
+camera is in use; it can't see what the camera sees. If you turn on **Next alarm** there, it asks Android for the time of
+your next alarm, to show it, and doesn't keep it.
 
 ## Data on your phone
 
 Settings, your Side Home layouts, your app pairs and the apps you've opened from Side Home (for its dock) are stored in
 Foldate's own storage. Foldate never sends them anywhere. Android's own backup (to your Google account, or to a new
 phone when you move over) includes all of this, the apps you've opened from Side Home among it, as it does for other
-apps' settings, if you have backup turned on. Uninstalling Foldate deletes them from the phone.
+apps' settings, if you have backup turned on. **Split > Customize Side Home > Forget opened apps** clears that list. Uninstalling
+Foldate deletes everything from the phone.

@@ -43,10 +43,14 @@ class AnimationTile : TileService() {
         val tile = qsTile ?: return
         val allowed = hub.canDrawOverlays()
         val on = allowed && hub.settings.settings.value.live
+        val updater = (application as FoldateApp).container.updater
+        val update = updater.toMention(updater.state.value) != null
         tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = "Fold animation"
         tile.subtitle = when {
             !allowed -> "Set up in Foldate"
+            // Some people never open Foldate, only this panel. Holding the tile opens Foldate, and the update with it.
+            update -> if (on) "On · update ready" else "Off · update ready"
             on -> "On"
             else -> "Off"
         }

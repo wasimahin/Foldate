@@ -51,7 +51,7 @@ class SplitProbeActivity : Activity() {
     }
 
     private fun run(i: Intent) {
-        // `--es sidehome LEFT|RIGHT --es other <pkg> [--es previous <pkg>]`: Side Home beside <pkg>, the no-Shizuku way.
+        // `--es sidehome LEFT|RIGHT --es other <pkg> [--es previous <pkg>]`: Side Home beside <pkg>.
         i.getStringExtra("sidehome")?.let { sideName ->
             val side = Side.valueOf(sideName)
             val other = i.getStringExtra("other")

@@ -9,7 +9,7 @@ import app.foldate.split.Side
 import app.foldate.split.SideHomeActivity
 
 /**
- * Debug builds only: a see-through stepping stone, for finding out where launches land in a split without Shizuku.
+ * Debug builds only: a see-through stepping stone, for finding out where launches land in a split.
  * Over adb: `am start -n app.foldate/.debug.HopProbeActivity -f <flags> --es side LEFT|RIGHT [--ei next 0x1000]
  * [--el delay 0] [--es pkg <pkg>]`. It logs where it sits, then opens Side Home (or <pkg>) with the `next` flags
  * and closes.

@@ -7,6 +7,9 @@
 
 Research behind this plan: [research/hinge-and-motion.md](research/hinge-and-motion.md) and the Phase 0 notes in this folder.
 
+**Update, December 22, 2026:** Shizuku was removed after 0.5.0-beta.5.1, and with it Power mode. Everything Foldate does
+now works without it; the parts of this plan that mention Shizuku or Power mode are kept as history.
+
 ---
 
 ## 1. Summary

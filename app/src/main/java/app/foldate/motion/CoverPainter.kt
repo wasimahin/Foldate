@@ -41,23 +41,23 @@ class CoverPainter(private val wash: WallpaperWash) {
         madeW = w
         madeH = h
         val c = look.color
-        base = if (c == null) wash.base.toArgb() else mix(c, Color.BLACK, 0.72f)
+        base = if (c == null) wash.base.toArgb() else blend(c, Color.BLACK, 0.72f)
         // The same light as Side Home's backdrop, or three shades of the chosen color.
         glows = listOf(
-            Glow(if (c == null) wash.first.toArgb() else mix(c, Color.WHITE, 0.08f), 0.78f, 0.18f, 0.22f, 0.52f, 0.10f),
-            Glow(if (c == null) wash.second.toArgb() else turn(c, 28f), 0.70f, 0.86f, 0.78f, 0.50f, 0.62f),
-            Glow(if (c == null) wash.third.toArgb() else turn(c, -28f), 0.50f, 0.62f, 0.08f, 0.36f, 0.40f),
+            Glow(if (c == null) wash.first.toArgb() else blend(c, Color.WHITE, 0.08f), 0.78f, 0.18f, 0.22f, 0.52f, 0.10f),
+            Glow(if (c == null) wash.second.toArgb() else turnHue(c, 28f), 0.70f, 0.86f, 0.78f, 0.50f, 0.62f),
+            Glow(if (c == null) wash.third.toArgb() else turnHue(c, -28f), 0.50f, 0.62f, 0.08f, 0.36f, 0.40f),
         )
         val r = hypot(w, h)
         for (g in glows) {
             // Centered on 0, 0 and moved into place when drawn, so nothing is made per frame.
-            g.paint.shader = RadialGradient(0f, 0f, r * g.reach, alpha(g.color, g.alpha), alpha(g.color, 0f), Shader.TileMode.CLAMP)
+            g.paint.shader = RadialGradient(0f, 0f, r * g.reach, fade(g.color, g.alpha), fade(g.color, 0f), Shader.TileMode.CLAMP)
         }
         // It falls off in a curve: a straight fade would show a line where it ends.
         val stops = FloatArray(HINGE_STOPS) { it / (HINGE_STOPS - 1f) }
         val colors = IntArray(HINGE_STOPS) {
             val left = 1f - stops[it]
-            alpha(Color.WHITE, HINGE_LIGHT * left * left * left)
+            fade(Color.WHITE, HINGE_LIGHT * left * left * left)
         }
         hinge.shader = LinearGradient(0f, 0f, w * HINGE_REACH, 0f, colors, stops, Shader.TileMode.CLAMP)
     }
@@ -125,23 +125,6 @@ class CoverPainter(private val wash: WallpaperWash) {
         fun blurPx(look: CoverLook, open: Float, folding: Boolean, w: Float, h: Float): Float {
             val least = if (folding) 0.3f else 0f
             return minOf(w, h) * MAX_BLUR * look.blur * (least + (1f - least) * open)
-        }
-
-        private fun alpha(color: Int, a: Float) =
-            Color.argb((a * 255).roundToInt().coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
-
-        private fun mix(a: Int, b: Int, t: Float) = Color.rgb(
-            (Color.red(a) + (Color.red(b) - Color.red(a)) * t).roundToInt(),
-            (Color.green(a) + (Color.green(b) - Color.green(a)) * t).roundToInt(),
-            (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).roundToInt(),
-        )
-
-        /** The same color, [degrees] around the color wheel. */
-        private fun turn(color: Int, degrees: Float): Int {
-            val hsv = FloatArray(3)
-            Color.colorToHSV(color, hsv)
-            hsv[0] = (hsv[0] + degrees + 360f) % 360f
-            return Color.HSVToColor(hsv)
         }
     }
 }

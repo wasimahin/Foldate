@@ -106,8 +106,9 @@ fun SideHomeScreen(
     onFullOther: () -> Unit,
     onSwap: () -> Unit,
     preview: Boolean = false,
+    onUpdate: (() -> Unit)? = null,
 ) {
-    val all by produceState(apps.ready, apps) { value = apps.all() }
+    val all = apps.current()
     var query by remember { mutableStateOf("") }
     // The other half's app is already open beside this one, so it isn't offered here. Searching looks through all apps.
     val shown = remember(all, query, layout) {
@@ -145,6 +146,11 @@ fun SideHomeScreen(
             val search = @Composable { SearchBar(query, onChange = { query = it }, onGo = { shown.firstOrNull()?.let(onOpen) }) }
             if (layout.search == SidePlace.TOP) search()
             Actions(previous, other, byPkg[other]?.label, canSwap, canFullScreen, icons, onBack, onFullOther, onSwap)
+            if (onUpdate != null && query.isBlank()) {
+                Row(Modifier.padding(top = 10.dp)) {
+                    Chip("New version of Foldate", leadingApp = null, icon = FoldIcons.Download, icons = icons, onClick = onUpdate)
+                }
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (layout.arrange == SideArrange.LIST) AppList(shown, layout, icons, revealed, onOpen) else AppGrid(shown, layout, icons, revealed, onOpen)
                 if (all != null && shown.isEmpty()) {

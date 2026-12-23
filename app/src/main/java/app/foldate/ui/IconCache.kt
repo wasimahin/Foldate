@@ -27,6 +27,11 @@ class IconCache(private val context: Context) {
         return bitmap
     }
 
+    /** [pkg] was updated or removed: its icon may be another one now. */
+    fun forget(pkg: String) {
+        cache.snapshot().keys.filter { it.substringBeforeLast('@') == pkg }.forEach { cache.remove(it) }
+    }
+
     private companion object {
         const val MAX_BYTES = 24 * 1024 * 1024
     }

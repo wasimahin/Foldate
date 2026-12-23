@@ -244,9 +244,59 @@ data class CoverLook(
 )
 
 /** What's behind everything else on the always-on cover screen. */
-enum class AlwaysBack(val label: String) { PICTURES("Pictures"), GLOW("Glow"), BLACK("Black") }
+enum class AlwaysBack(val label: String) { ANIMATED("Animated"), PICTURES("Pictures"), GLOW("Glow"), BLACK("Black") }
 
-enum class ClockFace(val label: String) { NONE("None"), LINE("One line"), STACKED("Stacked"), DIAL("Dial") }
+/** The built-in animations, drawn by [ScenePainter]. [fps] is enough for how fast each one moves, and no more. */
+enum class AlwaysScene(val label: String, val fps: Int = 30) {
+    AURORA("Aurora"),
+    SILK("Silk"),
+    LAVA("Lava lamp"),
+    WAVES("Waves"),
+    STARS("Night sky"),
+    RAIN("Rain", 60),
+    SNOW("Snow"),
+    FIREFLIES("Fireflies"),
+    RIPPLES("Ripples"),
+}
+
+/** [digits]: it shows the time in figures, so 12 or 24 hours matters. [seconds]: it can show them. */
+enum class ClockFace(val label: String, val digits: Boolean = true, val seconds: Boolean = false) {
+    NONE("None", digits = false),
+    LINE("One line", seconds = true),
+    STACKED("Stacked"),
+    OUTLINE("Outline"),
+    FLIP("Flip"),
+    RING("Ring", seconds = true),
+    DIAL("Dial", digits = false, seconds = true),
+    WORDS("In words", digits = false),
+}
+
+/** Android's own typefaces, which every phone has. */
+enum class ClockFont(val label: String, val family: String) {
+    STANDARD("Standard", "sans-serif"),
+    NARROW("Narrow", "sans-serif-condensed"),
+    SERIF("Serif", "serif"),
+    TYPEWRITER("Typewriter", "monospace"),
+    HANDWRITING("Handwriting", "cursive"),
+}
+
+/** How thick the clock is: [first] for the hours, [second] for the minutes. */
+enum class ClockWeight(val label: String, val first: Int, val second: Int) {
+    THIN("Thin", 100, 100),
+    LIGHT("Light", 300, 300),
+    MIXED("Mixed", 500, 300),
+    BOLD("Bold", 700, 700),
+}
+
+enum class HourStyle(val label: String) { PHONE("As the phone"), TWELVE("12-hour"), TWENTY_FOUR("24-hour") }
+
+/** The date, in the phone's language. [skeleton] picks the parts; Android puts them in order. */
+enum class DateStyle(val skeleton: String?) { OFF(null), SHORT("EEEMMMd"), LONG("EEEEMMMMd"), DAY("EEEE"), NUMBERS("yMMdd") }
+
+/** Where the clock and text are on the screen, up and down, and to which side they line up. */
+enum class TextPlace(val label: String) { TOP("Top"), MIDDLE("Middle"), BOTTOM("Bottom") }
+
+enum class TextSide(val label: String) { LEFT("Left"), CENTER("Center"), RIGHT("Right") }
 
 /** How long each picture stays. */
 enum class SlideEvery(val label: String, val ms: Long) {
@@ -271,15 +321,70 @@ data class AlwaysLook(
     val every: SlideEvery = SlideEvery.THIRTY,
     /** Fill the screen, cutting off the edges, rather than showing the whole picture. */
     val fill: Boolean = true,
+    val scene: AlwaysScene = AlwaysScene.AURORA,
+    /** The animation's color; null keeps its own. */
+    val tint: Int? = null,
+    /** The animation's speed and how much of it there is: 0 to 1, with 0.5 as it was made. */
+    val speed: Float = 0.5f,
+    val amount: Float = 0.5f,
     val clock: ClockFace = ClockFace.STACKED,
-    val date: Boolean = true,
+    val font: ClockFont = ClockFont.STANDARD,
+    val weight: ClockWeight = ClockWeight.MIXED,
+    /** 0 to 1. The largest fills the screen's width. */
+    val clockSize: Float = 0.5f,
+    val textSize: Float = 0.5f,
+    /** The color of the clock and text; null is white. */
+    val ink: Int? = null,
+    val hours: HourStyle = HourStyle.PHONE,
+    val seconds: Boolean = false,
+    val place: TextPlace = TextPlace.MIDDLE,
+    val side: TextSide = TextSide.CENTER,
+    val date: DateStyle = DateStyle.SHORT,
     val battery: Boolean = false,
+    /** The next alarm, when it's within a day. */
+    val alarm: Boolean = false,
     val message: String = "",
     /** 0 to 1. */
     val brightness: Float = 0.6f,
     val turn: AlwaysTurn = AlwaysTurn.UP,
     val chargingOnly: Boolean = false,
-)
+) {
+    /** This with [other]'s design. What's the user's own stays: pictures, message, what to show, and the screen's settings. */
+    fun designedLike(other: AlwaysLook) = copy(
+        back = other.back, color = other.color, scene = other.scene, tint = other.tint, speed = other.speed, amount = other.amount,
+        clock = other.clock, font = other.font, weight = other.weight, clockSize = other.clockSize, textSize = other.textSize,
+        ink = other.ink, seconds = other.seconds, place = other.place, side = other.side, date = other.date,
+    )
+
+    companion object {
+        /** Designs to start from. */
+        val PRESETS: List<Pair<String, AlwaysLook>> = listOf(
+            "Classic" to AlwaysLook(),
+            "Northern lights" to AlwaysLook(
+                back = AlwaysBack.ANIMATED, scene = AlwaysScene.AURORA, clock = ClockFace.LINE, weight = ClockWeight.THIN,
+                clockSize = 0.62f, place = TextPlace.BOTTOM, date = DateStyle.LONG,
+            ),
+            "Night sky" to AlwaysLook(
+                back = AlwaysBack.ANIMATED, scene = AlwaysScene.STARS, clock = ClockFace.WORDS, weight = ClockWeight.MIXED,
+                place = TextPlace.BOTTOM, side = TextSide.LEFT,
+            ),
+            "Lava lamp" to AlwaysLook(
+                back = AlwaysBack.ANIMATED, scene = AlwaysScene.LAVA, clock = ClockFace.OUTLINE, weight = ClockWeight.BOLD, clockSize = 0.7f,
+                date = DateStyle.OFF,
+            ),
+            "Rainy day" to AlwaysLook(
+                back = AlwaysBack.ANIMATED, scene = AlwaysScene.RAIN, clock = ClockFace.STACKED, weight = ClockWeight.THIN,
+                place = TextPlace.TOP, side = TextSide.LEFT, date = DateStyle.DAY,
+            ),
+            "Silk" to AlwaysLook(back = AlwaysBack.ANIMATED, scene = AlwaysScene.SILK, clock = ClockFace.RING),
+            "Flip clock" to AlwaysLook(back = AlwaysBack.BLACK, clock = ClockFace.FLIP, weight = ClockWeight.BOLD, date = DateStyle.LONG),
+            "Watch" to AlwaysLook(back = AlwaysBack.BLACK, clock = ClockFace.DIAL, clockSize = 0.7f, seconds = true),
+            "Minimal" to AlwaysLook(
+                back = AlwaysBack.BLACK, clock = ClockFace.LINE, weight = ClockWeight.THIN, clockSize = 0.35f, date = DateStyle.OFF,
+            ),
+        )
+    }
+}
 
 data class MotionSettings(
     val unfold: VeilLook = VeilLook(style = VeilStyle.DOORS, glass = true, edge = EdgeColor.Clear),
@@ -350,8 +455,22 @@ class MotionSettingsStore(context: Context) {
                 putString("always.pictures", a.pictures.joinToString("\n"))
                 putString("always.every", a.every.name)
                 putBoolean("always.fill", a.fill)
+                putString("always.scene", a.scene.name)
+                if (a.tint == null) remove("always.tint") else putInt("always.tint", a.tint)
+                putFloat("always.speed", a.speed)
+                putFloat("always.amount", a.amount)
                 putString("always.clock", a.clock.name)
-                putBoolean("always.date", a.date)
+                putString("always.font", a.font.name)
+                putString("always.weight", a.weight.name)
+                putFloat("always.clockSize", a.clockSize)
+                putFloat("always.textSize", a.textSize)
+                if (a.ink == null) remove("always.ink") else putInt("always.ink", a.ink)
+                putString("always.hours", a.hours.name)
+                putBoolean("always.seconds", a.seconds)
+                putString("always.place", a.place.name)
+                putString("always.side", a.side.name)
+                putString("always.dateStyle", a.date.name)
+                putBoolean("always.alarm", a.alarm)
                 putBoolean("always.battery", a.battery)
                 putString("always.message", a.message)
                 putFloat("always.brightness", a.brightness)
@@ -433,7 +552,29 @@ class MotionSettingsStore(context: Context) {
                 every = enumOr(prefs.getString("always.every", null), d.always.every),
                 fill = prefs.getBoolean("always.fill", d.always.fill),
                 clock = enumOr(prefs.getString("always.clock", null), d.always.clock),
-                date = prefs.getBoolean("always.date", d.always.date),
+                scene = enumOr(prefs.getString("always.scene", null), d.always.scene),
+                tint = if (prefs.contains("always.tint")) prefs.getInt("always.tint", 0) else null,
+                speed = prefs.getFloat("always.speed", d.always.speed).coerceIn(0f, 1f),
+                amount = prefs.getFloat("always.amount", d.always.amount).coerceIn(0f, 1f),
+                font = enumOr(prefs.getString("always.font", null), d.always.font),
+                // Before there was a choice, the clock on one line was light throughout.
+                weight = enumOr(
+                    prefs.getString("always.weight", null),
+                    if (prefs.getString("always.clock", null) == ClockFace.LINE.name) ClockWeight.LIGHT else d.always.weight,
+                ),
+                clockSize = prefs.getFloat("always.clockSize", d.always.clockSize).coerceIn(0f, 1f),
+                textSize = prefs.getFloat("always.textSize", d.always.textSize).coerceIn(0f, 1f),
+                ink = if (prefs.contains("always.ink")) prefs.getInt("always.ink", 0) else null,
+                hours = enumOr(prefs.getString("always.hours", null), d.always.hours),
+                seconds = prefs.getBoolean("always.seconds", d.always.seconds),
+                place = enumOr(prefs.getString("always.place", null), d.always.place),
+                side = enumOr(prefs.getString("always.side", null), d.always.side),
+                // It used to be only on or off.
+                date = enumOr(
+                    prefs.getString("always.dateStyle", null),
+                    if (prefs.getBoolean("always.date", true)) d.always.date else DateStyle.OFF,
+                ),
+                alarm = prefs.getBoolean("always.alarm", d.always.alarm),
                 battery = prefs.getBoolean("always.battery", d.always.battery),
                 message = prefs.getString("always.message", null).orEmpty(),
                 brightness = prefs.getFloat("always.brightness", d.always.brightness).coerceIn(0f, 1f),

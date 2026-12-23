@@ -26,7 +26,18 @@ class SideHistory(context: Context) {
 
     fun beside(other: String): List<String> = split(prefs.getString(BESIDE + other, null))
 
+    fun isEmpty(): Boolean = prefs.all.keys.none(::ours)
+
+    /** Forgets all of it. Side Home's settings are in the same file and stay. */
+    fun clear() {
+        val keys = prefs.all.keys.filter(::ours)
+        prefs.edit { keys.forEach { remove(it) } }
+    }
+
     companion object {
+        /** Whether [key] holds history rather than one of Side Home's settings. */
+        internal fun ours(key: String) = key == RECENT || key.startsWith(BESIDE)
+
         private const val RECENT = "recent"
         private const val BESIDE = "beside:"
         private const val MAX_RECENT = 12
@@ -39,12 +50,9 @@ class SideHistory(context: Context) {
             (listOf(pkg) + split(list).filter { it != pkg }).take(max).joinToString(",")
 
         /**
-         * Up to [count] apps for Side Home's dock: what you've opened beside [other] before, then apps paired with it,
-         * then what you've opened lately. Never [other] itself (it's already on screen) or anything not installed.
-         */
-        /**
          * The dock: the two apps you've opened most often beside [other], then apps already running (reopening one
-         * keeps its place), then [other]'s pair partners, then what you opened last anywhere.
+         * keeps its place), then [other]'s pair partners, then what you opened last anywhere. Never [other] itself (it's
+         * already on screen) or anything not installed.
          */
         fun suggest(
             beside: List<String>,
