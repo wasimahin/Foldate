@@ -27,4 +27,16 @@ class AppPairTest {
         assertEquals("pair:left.app|right.app", p.id)
         assertEquals(p, p.swapped().swapped())
     }
+
+    @Test
+    fun `a pair opens around the half it was tapped in`() {
+        val pair = AppPair("clock", "contacts")
+        assertEquals("clock" to "contacts", pair.around(inFirst = true, there = null))
+        assertEquals("contacts" to "clock", pair.around(inFirst = false, there = "maps"))
+        // Already where it belongs.
+        assertEquals("clock" to "contacts", pair.around(inFirst = true, there = "contacts"))
+        // The app for this half is already in the other: it stays there, and its partner comes here.
+        assertEquals("contacts" to "clock", pair.around(inFirst = true, there = "clock"))
+        assertEquals("clock" to "contacts", pair.around(inFirst = false, there = "contacts"))
+    }
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.foldate.split
 
+import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -47,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +83,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.foldate.ui.IconCache
 import app.foldate.ui.FoldIcons
+import app.foldate.widgets.HeldWidgets
+import app.foldate.widgets.PlacedWidget
+import app.foldate.widgets.WidgetBoard
+import app.foldate.widgets.WidgetFeed
 import kotlinx.coroutines.delay
+
+/** Side Home's widgets: [widgets] are the ones this half shows, in order. */
+class SideBoard(
+    val feed: WidgetFeed,
+    val widgets: List<PlacedWidget>,
+    val held: HeldWidgets,
+    val onChange: (List<PlacedWidget>) -> Unit,
+    val onAdd: () -> Unit,
+    val onCustomize: () -> Unit,
+    /** A tap on one of Foldate's own widgets. */
+    val onOpen: (Intent) -> Unit = {},
+    val onPair: (AppPair) -> Unit = {},
+)
 
 private val Ink = Color.White
 private val LabelShadow = Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 8f)
@@ -107,6 +128,7 @@ fun SideHomeScreen(
     onSwap: () -> Unit,
     preview: Boolean = false,
     onUpdate: (() -> Unit)? = null,
+    board: SideBoard? = null,
 ) {
     val all = apps.current()
     var query by remember { mutableStateOf("") }
@@ -123,6 +145,28 @@ fun SideHomeScreen(
         }
     }
     val focus = LocalFocusManager.current
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if (editing) BackHandler { editing = false }
+    fun edit() {
+        if (board == null || preview) return
+        focus.clearFocus()
+        query = ""
+        editing = true
+    }
+    // At the top of the apps, and it scrolls with them. While searching, only the apps are of interest.
+    val top: (@Composable () -> Unit)? = if (board == null || query.isNotBlank() || board.widgets.isEmpty()) null else {
+        { WidgetBoard(board.feed, board.widgets, board.held, editing, ::edit, board.onChange, Modifier.padding(bottom = 6.dp), board.onOpen, board.onPair) }
+    }
+    val bottom: (@Composable () -> Unit)? = if (board == null || query.isNotBlank() || editing) null else {
+        {
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                val some = board.widgets.isNotEmpty()
+                Chip(if (some) "Edit widgets" else "Add widgets", leadingApp = null, icon = if (some) FoldIcons.Edit else FoldIcons.Plus, icons = icons) {
+                    if (some) edit() else board.onAdd()
+                }
+            }
+        }
+    }
 
     // The whole screen settles in as one piece, then the grid follows.
     val appear by animateFloatAsState(if (revealed) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 420f), label = "appear")
@@ -131,7 +175,12 @@ fun SideHomeScreen(
         Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = appear }
-            .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } },
+            .pointerInput(board != null) {
+                detectTapGestures(onLongPress = if (board == null) null else { _ -> edit() }) {
+                    focus.clearFocus()
+                    editing = false
+                }
+            },
     ) {
         Backdrop(layout, preview)
         // A soft shade top and bottom, so the search bar and dock sit on something calm.
@@ -144,15 +193,31 @@ fun SideHomeScreen(
         ) {
             Spacer(Modifier.height(10.dp))
             val search = @Composable { SearchBar(query, onChange = { query = it }, onGo = { shown.firstOrNull()?.let(onOpen) }) }
-            if (layout.search == SidePlace.TOP) search()
-            Actions(previous, other, byPkg[other]?.label, canSwap, canFullScreen, icons, onBack, onFullOther, onSwap)
-            if (onUpdate != null && query.isBlank()) {
+            if (editing && board != null) {
+                Row(Modifier.fillMaxWidth().height(50.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Chip("Add", leadingApp = null, icon = FoldIcons.Plus, icons = icons, onClick = board.onAdd)
+                    Chip("Customize", leadingApp = null, icon = FoldIcons.Edit, icons = icons, onClick = board.onCustomize)
+                    Spacer(Modifier.weight(1f))
+                    Chip("Done", leadingApp = null, icon = FoldIcons.Check, icons = icons) { editing = false }
+                }
+            } else {
+                if (layout.search == SidePlace.TOP) search()
+                Actions(previous, other, byPkg[other]?.label, canSwap, canFullScreen, icons, onBack, onFullOther, onSwap)
+            }
+            if (onUpdate != null && query.isBlank() && !editing) {
                 Row(Modifier.padding(top = 10.dp)) {
                     Chip("New version of Foldate", leadingApp = null, icon = FoldIcons.Download, icons = icons, onClick = onUpdate)
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (layout.arrange == SideArrange.LIST) AppList(shown, layout, icons, revealed, onOpen) else AppGrid(shown, layout, icons, revealed, onOpen)
+                val open: (Launchable) -> Unit = if (editing) { _ -> editing = false } else onOpen
+                Box(Modifier.fillMaxSize()) {
+                    if (layout.arrange == SideArrange.LIST) {
+                        AppList(shown, layout, icons, revealed, top, bottom, faded = editing, open)
+                    } else {
+                        AppGrid(shown, layout, icons, revealed, top, bottom, faded = editing, open)
+                    }
+                }
                 if (all != null && shown.isEmpty()) {
                     Text(
                         if (query.isBlank()) "No apps chosen yet. Pick them in Foldate, under Split." else "No apps called “${query.trim()}”",
@@ -162,11 +227,11 @@ fun SideHomeScreen(
                     )
                 }
             }
-            if (layout.search == SidePlace.BOTTOM) {
+            if (layout.search == SidePlace.BOTTOM && !editing) {
                 search()
                 Spacer(Modifier.height(12.dp))
             }
-            AnimatedVisibility(dock.isNotEmpty() && query.isBlank(), enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(dock.isNotEmpty() && query.isBlank() && !editing, enter = fadeIn(), exit = fadeOut()) {
                 Dock(dock, icons, revealed, onOpen)
             }
             Spacer(Modifier.height(12.dp))
@@ -281,7 +346,10 @@ private fun Chip(text: String, leadingApp: String?, icon: ImageVector, icons: Ic
 }
 
 @Composable
-private fun AppGrid(apps: List<Launchable>, layout: SideLayout, icons: IconCache, revealed: Boolean, onOpen: (Launchable) -> Unit) {
+private fun AppGrid(
+    apps: List<Launchable>, layout: SideLayout, icons: IconCache, revealed: Boolean,
+    top: (@Composable () -> Unit)?, bottom: (@Composable () -> Unit)?, faded: Boolean, onOpen: (Launchable) -> Unit,
+) {
     val state = rememberLazyGridState()
     LazyVerticalGrid(
         columns = if (layout.columns > 0) GridCells.Fixed(layout.columns) else GridCells.Adaptive((layout.icons.dp + 28).dp),
@@ -290,20 +358,26 @@ private fun AppGrid(apps: List<Launchable>, layout: SideLayout, icons: IconCache
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize().fadeEdges(),
     ) {
+        if (top != null) item(TOP, span = { GridItemSpan(maxLineSpan) }, contentType = TOP) { top() }
         itemsIndexed(apps, key = { _, a -> a.pkg }) { i, app ->
-            Rise(i, revealed) {
+            Rise(i, revealed, faded) {
                 AppTile(app, icons, layout.icons.dp.dp, showLabel = layout.labels, Modifier.fillMaxWidth()) { onOpen(app) }
             }
         }
+        if (bottom != null) item(BOTTOM, span = { GridItemSpan(maxLineSpan) }, contentType = BOTTOM) { bottom() }
     }
 }
 
 /** One app to a line, for picking by name. */
 @Composable
-private fun AppList(apps: List<Launchable>, layout: SideLayout, icons: IconCache, revealed: Boolean, onOpen: (Launchable) -> Unit) {
+private fun AppList(
+    apps: List<Launchable>, layout: SideLayout, icons: IconCache, revealed: Boolean,
+    top: (@Composable () -> Unit)?, bottom: (@Composable () -> Unit)?, faded: Boolean, onOpen: (Launchable) -> Unit,
+) {
     LazyColumn(contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp), modifier = Modifier.fillMaxSize().fadeEdges()) {
+        if (top != null) item(TOP, contentType = TOP) { top() }
         itemsIndexed(apps, key = { _, a -> a.pkg }) { i, app ->
-            Rise(i, revealed) {
+            Rise(i, revealed, faded) {
                 var pressed by remember { mutableStateOf(false) }
                 val lit by animateFloatAsState(if (pressed) 0.16f else 0f, tween(120), label = "row")
                 Row(
@@ -341,6 +415,7 @@ private fun AppList(apps: List<Launchable>, layout: SideLayout, icons: IconCache
                 }
             }
         }
+        if (bottom != null) item(BOTTOM, contentType = BOTTOM) { bottom() }
     }
 }
 
@@ -358,7 +433,7 @@ private fun Modifier.fadeEdges(): Modifier = this
 
 /** Each icon rises a few dp into place, one row after another, the first time the screen appears. */
 @Composable
-private fun Rise(index: Int, revealed: Boolean, content: @Composable () -> Unit) {
+private fun Rise(index: Int, revealed: Boolean, faded: Boolean, content: @Composable () -> Unit) {
     val progress = remember { Animatable(if (index > MAX_STAGGER) 1f else 0f) }
     LaunchedEffect(revealed) {
         if (!revealed || progress.value == 1f) return@LaunchedEffect
@@ -366,7 +441,8 @@ private fun Rise(index: Int, revealed: Boolean, content: @Composable () -> Unit)
         progress.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
     }
     val lift = with(LocalDensity.current) { 14.dp.toPx() }
-    Box(Modifier.graphicsLayer { alpha = progress.value; translationY = (1f - progress.value) * lift }) { content() }
+    val strength by animateFloatAsState(if (faded) 0.3f else 1f, tween(200), label = "faded")
+    Box(Modifier.graphicsLayer { alpha = progress.value * strength; translationY = (1f - progress.value) * lift }) { content() }
 }
 
 @Composable
@@ -436,5 +512,8 @@ private fun AppIcon(pkg: String, icons: IconCache, size: Dp) {
     }
 }
 
+/** Keys of the grid's first and last rows. No app's package name has a space. */
+private const val TOP = "the widgets"
+private const val BOTTOM = "the edit button"
 private const val MAX_STAGGER = 24
 private const val STAGGER_MS = 14L

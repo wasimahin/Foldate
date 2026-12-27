@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { container.motion.crease.watch(this@MainActivity) }
         }
+        if (savedInstanceState == null) lifecycleScope.launch { container.widgetFeed.tidy() }
         // Keeps Foldate's icon shortcuts (your pairs) current; Android allows that freely while it's open.
         if (savedInstanceState == null) {
             lifecycleScope.launch(Dispatchers.IO) {
@@ -149,6 +150,11 @@ class MainActivity : ComponentActivity() {
         fun splitSetup(context: Context): Intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(EXTRA_PAGE, Dest.SPLIT.name)
+
+        /** Opens Foldate on Side Home's Customize page. */
+        fun sideHomeEditor(context: Context): Intent = splitSetup(context).putExtra(EXTRA_PAGE, SIDE_HOME_EDITOR)
+
+        internal const val SIDE_HOME_EDITOR = "side_home_editor"
     }
 
     /** Debug builds only: `am start ... --ef freeze 0.35 [--ef speed 3]` holds the preview at one moment. */
@@ -205,6 +211,7 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
     val windowSize = LocalWindowInfo.current.containerSize
     val context = LocalContext.current
     var dest by rememberSaveable { mutableStateOf(Dest.FLOW.name) }
+    var sideHomeEditor by rememberSaveable { mutableStateOf(false) }
     // The first-run guide, once; About opens it again.
     var guide by rememberSaveable { mutableStateOf(!Guide.done(context)) }
     if (guide) {
@@ -223,7 +230,8 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
     }
     LaunchedEffect(askedFor) {
         if (askedFor != null) {
-            dest = askedFor
+            sideHomeEditor = askedFor == MainActivity.SIDE_HOME_EDITOR
+            dest = if (sideHomeEditor) Dest.SPLIT.name else askedFor
             onAnswered()
         }
     }
@@ -243,9 +251,9 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
         Crossfade(dest, animationSpec = tween(200), label = "page") { d ->
             when (d) {
                 Dest.FLOW.name -> FlowTab(container.motion, wide)
-                Dest.COVER.name -> CoverTab(container.motion, wide)
-                Dest.SPLIT.name -> SplitScreen(container.pairs, container.launchables, container.iconCache, container.sideHome, container.sideHistory)
-                Dest.ABOUT.name -> AboutScreen(container.updater, onGuide = { guide = true })
+                Dest.COVER.name -> CoverTab(container, wide)
+                Dest.SPLIT.name -> SplitScreen(container, customizing = sideHomeEditor, onCustomize = { sideHomeEditor = it })
+                Dest.ABOUT.name -> AboutScreen(container, onGuide = { guide = true })
                 else -> dev.getOrNull(d.removePrefix("dev").toIntOrNull() ?: -1)?.content?.invoke()
             }
         }

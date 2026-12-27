@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,8 +36,10 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.foldate.AppContainer
 import app.foldate.AppMark
 import app.foldate.BuildConfig
+import app.foldate.report.ReportScreen
 import app.foldate.ui.FoldIcons
 import app.foldate.ui.LinkRow
 import app.foldate.ui.PageColumn
@@ -122,7 +125,8 @@ fun UpdatePrompt(updater: Updater) {
 
 /** About Foldate, as a page: the version, updates and the project's links. */
 @Composable
-fun AboutScreen(updater: Updater, onGuide: () -> Unit) {
+fun AboutScreen(container: AppContainer, onGuide: () -> Unit) {
+    val updater = container.updater
     val context = LocalContext.current
     val prefs by updater.settings.collectAsStateWithLifecycle()
     val state by updater.state.collectAsStateWithLifecycle()
@@ -131,6 +135,11 @@ fun AboutScreen(updater: Updater, onGuide: () -> Unit) {
     val repo = "https://github.com/${BuildConfig.UPDATE_REPO.ifEmpty { "wasimahin/Foldate" }}"
     fun open(url: String) = runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    var reporting by rememberSaveable { mutableStateOf(false) }
+    if (reporting) {
+        ReportScreen(container, repo) { reporting = false }
+        return
     }
     var licence by remember { mutableStateOf<String?>(null) }
     licence?.let { asset -> LicenceDialog(asset) { licence = null } }
@@ -202,12 +211,14 @@ fun AboutScreen(updater: Updater, onGuide: () -> Unit) {
             LinkRow("What's new", FoldIcons.Doc, subtitle = "In ${updater.installed}") { updater.showNews() }
             RowDivider(66.dp)
             LinkRow("Setup guide", FoldIcons.Play, subtitle = "Every step again: the animation, Side Home and updates") { onGuide() }
+            RowDivider(66.dp)
+            LinkRow("Report a problem", FoldIcons.Bug, subtitle = "With what helps to find it, for you to look over and send") { reporting = true }
         }
 
         Section(title = "Project") {
             LinkRow("Source code on GitHub", FoldIcons.Code, external = true) { open(repo) }
             RowDivider(66.dp)
-            LinkRow("Report a problem or suggest an idea", FoldIcons.Bug, external = true) { open("$repo/issues/new/choose") }
+            LinkRow("Suggest an idea", FoldIcons.Plus, external = true) { open("$repo/issues/new?template=feature_request.yml") }
             RowDivider(66.dp)
             LinkRow("Privacy", FoldIcons.Shield, external = true) { open("$repo/blob/main/PRIVACY.md") }
         }

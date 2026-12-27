@@ -36,12 +36,17 @@ class MotionHub(private val context: Context) {
     private val _status = MutableStateFlow(LiveStatus())
     val status: StateFlow<LiveStatus> = _status.asStateFlow()
 
+    /** Whether the live animation is on, by itself: it changes far less often than the rest. */
+    private val _running = MutableStateFlow(false)
+    val running: StateFlow<Boolean> = _running.asStateFlow()
+
     private val _reports = MutableStateFlow<List<MotionReport>>(emptyList())
     val reports: StateFlow<List<MotionReport>> = _reports.asStateFlow()
 
     /** Atomic: the main, motion and feed threads all change the status. */
     fun setStatus(change: (LiveStatus) -> LiveStatus) {
         _status.update(change)
+        _running.value = _status.value.running
     }
 
     fun setReports(list: List<MotionReport>) {

@@ -120,6 +120,10 @@ Your idea is right. Motion that starts the instant something happens, and finish
 3. It hides overlays during its own fold animation, unless the window opts out with Samsung's `SEM_EXTENSION_FLAG2_SKIP_ASYNC_ROTATION` layout flag.
 4. After the switch, the new panel needs a short frost hold (about 0.24 s) before revealing.
 
+Foldate doesn't use the 1 px window of point 2: while it's up, Android shows "Foldate is displaying over other apps" for
+good (seen on the Android 16 emulator, December 23, 2026). For point 1, a frame that doesn't come within 100 ms is run from
+a timer instead (`MotionService.lateFrame`). Neither point has been measured on a Fold 8 with Foldate.
+
 **Related settings:**
 - "Lock when folded" and "Continue apps on cover screen" decide whether folding locks the phone. Projects tell users to turn off the first or set the second to Always.
 - Temporary rotation locks during an animation must always be released. Duo Fold Live ships an "auto-rotate repair" button because this went wrong.

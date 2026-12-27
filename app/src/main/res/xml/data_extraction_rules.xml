@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Back up and transfer only settings, and not what's true of one phone only: its screen's shape, how far the
-     accessibility setup got, and a screen switch under way. -->
+     accessibility setup got, a screen switch under way, widgets, which Android numbers per phone, and how often it was folded. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="crease.xml" />
         <exclude domain="sharedpref" path="access_setup.xml" />
         <exclude domain="sharedpref" path="state_switch.xml" />
+        <exclude domain="sharedpref" path="widgets.xml" />
+        <exclude domain="sharedpref" path="folds.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="crease.xml" />
         <exclude domain="sharedpref" path="access_setup.xml" />
         <exclude domain="sharedpref" path="state_switch.xml" />
+        <exclude domain="sharedpref" path="widgets.xml" />
+        <exclude domain="sharedpref" path="folds.xml" />
     </device-transfer>
 </data-extraction-rules>

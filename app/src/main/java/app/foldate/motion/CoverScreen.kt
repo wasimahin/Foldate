@@ -15,8 +15,11 @@ import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.widget.FrameLayout
+import app.foldate.sound.SoundSource
 import app.foldate.split.WallpaperWash
 import app.foldate.ui.PictureBox
+import app.foldate.widgets.PlacedWidget
+import app.foldate.widgets.WidgetFeed
 import kotlin.math.roundToInt
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
@@ -30,6 +33,8 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass
  */
 class CoverScreen(
     context: Context,
+    private val feed: WidgetFeed? = null,
+    private val sound: SoundSource? = null,
     /** Debug probes only: draw on any second display, so the emulator can stand in for a second panel. */
     private val anyDisplay: Boolean = false,
 ) {
@@ -56,7 +61,7 @@ class CoverScreen(
             val context = app.createDisplayContext(display)
                 .createWindowContext(LayoutParams.TYPE_APPLICATION_OVERLAY, null)
             val manager = context.getSystemService(WindowManager::class.java)
-            val v = CoverView(context, CoverPainter(WallpaperWash.of(app)))
+            val v = CoverView(context, CoverPainter(WallpaperWash.of(app)), feed, sound)
             v.picture = picture
             v.pictureFolding = pictureFolding
             // Already here when the screen comes on: no fade.
@@ -72,9 +77,9 @@ class CoverScreen(
     }
 
     /** [rest] is how far it has gone over to [always], what the user keeps there while the phone is open. */
-    fun show(look: CoverLook, open: Float, light: Float, always: AlwaysLook = AlwaysLook(), rest: Float = 0f) {
+    fun show(look: CoverLook, open: Float, light: Float, always: AlwaysLook = AlwaysLook(), rest: Float = 0f, widgets: List<PlacedWidget> = emptyList()) {
         val v = view ?: return
-        v.rest(always, rest, light)
+        v.rest(always, rest, light, widgets)
         val arriving = v.picture != null && v.shown < 1f
         if (!arriving && v.look == look && v.open == open && v.light == light) return
         v.look = look
@@ -146,7 +151,7 @@ class CoverScreen(
      * while the phone rests open, is the always-on cover screen.
      */
     @SuppressLint("ViewConstructor")
-    private class CoverView(context: Context, private val painter: CoverPainter) : FrameLayout(context) {
+    private class CoverView(context: Context, private val painter: CoverPainter, feed: WidgetFeed?, sound: SoundSource?) : FrameLayout(context) {
         var look = CoverLook()
         var open = 0f
         var light = 0f
@@ -161,16 +166,17 @@ class CoverScreen(
         private val app = Layer { c, w, h -> picture?.let { painter.drawPicture(c, w, h, look, open, it, shown) } }
         private val front = Layer { c, w, h -> painter.drawFront(c, w, h, look, open, light) }
 
-        private val kept = AlwaysView(context, PictureBox(context, ALWAYS_PICTURES)).apply { visibility = GONE }
+        private val kept = AlwaysView(context, PictureBox(context, ALWAYS_PICTURES), feed, sound).apply { visibility = GONE }
 
         init {
             for (l in listOf(back, app, front, kept)) addView(l, FrameLayout.LayoutParams(MATCH, MATCH))
         }
 
-        fun rest(look: AlwaysLook, rest: Float, light: Float) {
+        fun rest(look: AlwaysLook, rest: Float, light: Float, widgets: List<PlacedWidget>) {
             val on = rest > 0.004f
             if (on) {
                 kept.look = look
+                kept.widgets = widgets
                 kept.alpha = (rest * light).coerceIn(0f, 1f)
             }
             if (on != (kept.visibility == VISIBLE)) kept.visibility = if (on) VISIBLE else GONE

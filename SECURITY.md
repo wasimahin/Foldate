@@ -37,6 +37,13 @@ For Side Home it doesn't read what apps show; it never types, and sends nothing 
 cover screen chosen, it takes at most one picture of the screen per opening or fold, kept in memory until the phone is fully
 open or shut and never saved or sent. Anything else is a security bug.
 
+## What Foldate may do with sound
+
+The Microphone permission is optional and there for one thing: Android's `Visualizer`, which looks at what the phone plays, for
+the cover screen's Music modes (`app/src/main/java/app/foldate/sound/SoundSource.kt`). It runs only while the cover screen or
+its preview is on and something plays. Foldate never opens the microphone, and never records, saves or sends sound. Anything
+else is a security bug.
+
 ## Releases
 
 Releases are built, tested and signed by GitHub Actions from a version tag

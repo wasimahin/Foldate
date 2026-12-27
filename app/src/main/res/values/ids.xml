@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pairs in a Pairs widget, as actions a screen reader can offer. -->
+<resources>
+    <item name="pair_1" type="id" />
+    <item name="pair_2" type="id" />
+    <item name="pair_3" type="id" />
+</resources>

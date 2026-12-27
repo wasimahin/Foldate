@@ -79,6 +79,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.foldate.AppContainer
 import app.foldate.R
 import app.foldate.ui.FoldIcons
 import app.foldate.ui.Hint
@@ -96,7 +97,10 @@ import kotlin.math.min
 
 /** Split: Side Home beside any app, pairs that open side by side in one tap, and tips for One UI's own split screen. */
 @Composable
-fun SplitScreen(store: PairStore, launchables: Launchables, icons: IconCache, sideHome: SideHomeSettings, history: SideHistory) {
+fun SplitScreen(container: AppContainer, customizing: Boolean, onCustomize: (Boolean) -> Unit) {
+    val store = container.pairs
+    val launchables = container.launchables
+    val icons = container.iconCache
     val context = LocalContext.current
     val pairs by store.pairs.collectAsStateWithLifecycle()
     val apps = launchables.current()
@@ -106,9 +110,8 @@ fun SplitScreen(store: PairStore, launchables: Launchables, icons: IconCache, si
     var left by rememberSaveable { mutableStateOf<String?>(null) }
     var right by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf<Int?>(null) }
-    var customizing by rememberSaveable { mutableStateOf(false) }
     if (customizing) {
-        SideHomeEditor(sideHome, history, launchables, icons) { customizing = false }
+        SideHomeEditor(container) { onCustomize(false) }
         return
     }
 
@@ -116,13 +119,13 @@ fun SplitScreen(store: PairStore, launchables: Launchables, icons: IconCache, si
         PageHeader("Split", "Two apps side by side, and a home screen for either half")
 
         SideHomeCard()
-        SideHomeSection(sideHome)
+        SideHomeSection(container.sideHome)
         Section {
             LinkRow(
                 "Customize Side Home",
                 icon = FoldIcons.Edit,
-                subtitle = "Your own layout, background and choice of apps",
-            ) { customizing = true }
+                subtitle = "Widgets, your own layout, the background and choice of apps",
+            ) { onCustomize(true) }
         }
 
         Section(
@@ -583,8 +586,9 @@ internal fun PickerIcon(pkg: String, icons: IconCache, size: Dp) {
     else Box(Modifier.size(size))
 }
 
+/** Every app that can be opened, to choose one from. */
 @Composable
-private fun AppPicker(apps: List<Launchable>?, icons: IconCache, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun AppPicker(apps: List<Launchable>?, icons: IconCache, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxHeight(0.85f).padding(horizontal = 16.dp)) {

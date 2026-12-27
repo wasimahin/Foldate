@@ -4,6 +4,7 @@ package app.foldate.split
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
@@ -17,10 +18,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.foldate.FoldateApp
+import app.foldate.MainActivity
 import app.foldate.update.Updater
+import app.foldate.widgets.HeldWidgets
+import app.foldate.widgets.WidgetHalf
+import app.foldate.widgets.WidgetPickerActivity
+import app.foldate.widgets.WidgetPlace
+import app.foldate.widgets.withChanges
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -43,6 +51,17 @@ class SideHomeActivity : ComponentActivity() {
 
     /** Which half it's in; a swap moves it to the other one. */
     private var side: Side? = null
+        set(value) {
+            field = value
+            whichHalf.value = when (value) {
+                null, Side.MIDDLE -> WidgetHalf.BOTH
+                else -> if (value.first) WidgetHalf.FIRST else WidgetHalf.SECOND
+            }
+        }
+    private val whichHalf = mutableStateOf(WidgetHalf.BOTH)
+
+    /** When something in a widget was last tapped, which may open an app here. */
+    private var widgetTapped = -WIDGET_OPENS_MS
     private val other get() = intent.getStringExtra(EXTRA_OTHER)
     private val previous get() = intent.getStringExtra(EXTRA_PREVIOUS)
     private val reopenOnBack get() = intent.getBooleanExtra(EXTRA_REOPEN_ON_BACK, false)
@@ -68,6 +87,10 @@ class SideHomeActivity : ComponentActivity() {
         setContent {
             val layout by container.sideHome.layout.collectAsStateWithLifecycle()
             val update by container.updater.state.collectAsStateWithLifecycle()
+            val widgets by container.widgets.side.collectAsStateWithLifecycle()
+            val held = remember { HeldWidgets() }
+            val half = whichHalf.value
+            val mine = remember(widgets, half) { widgets.filter { it.half == WidgetHalf.BOTH || half == WidgetHalf.BOTH || it.half == half } }
             SideHomeScreen(
                 apps = container.launchables,
                 icons = container.iconCache,
@@ -93,6 +116,22 @@ class SideHomeActivity : ComponentActivity() {
                 onSwap = ::swap,
                 // Side Home may be the only part of Foldate someone ever opens. Later in the prompt puts this away too.
                 onUpdate = container.updater.toMention(update)?.let { { startActivity(Updater.show(this)) } },
+                board = SideBoard(
+                    feed = container.widgetFeed,
+                    widgets = mine,
+                    held = held,
+                    onChange = { next -> container.widgets.setSide(withChanges(container.widgets.side.value, mine, next)) },
+                    onAdd = {
+                        // Beside an app, it's for whichever half Side Home opens in; in Duo Home each half has its own.
+                        startActivity(WidgetPickerActivity.add(this, WidgetPlace.SIDE_HOME, if (other != null) WidgetHalf.BOTH else half))
+                    },
+                    onCustomize = {
+                        launched = true
+                        startActivity(MainActivity.sideHomeEditor(this))
+                    },
+                    onOpen = ::openFromWidget,
+                    onPair = ::openPair,
+                ),
             )
         }
         when {
@@ -168,9 +207,44 @@ class SideHomeActivity : ComponentActivity() {
         try {
             startActivity(Launchables.intent(app))
             launched = true
+            stillHere()
         } catch (e: Exception) {
             Log.w(TAG, "open ${app.pkg}: ${e.message}")
         }
+    }
+
+    /** A tap on one of Foldate's own widgets: an app opens in this half, and a pair takes both. */
+    private fun openFromWidget(intent: Intent) {
+        if (launched || leaving) return
+        try {
+            startActivity(intent)
+            launched = true
+            stillHere()
+        } catch (e: Exception) {
+            // No calendar app, say.
+            Log.w(TAG, "widget: ${e.message}")
+        }
+    }
+
+    /** Both apps of a pair, each in its own half: the one on this side opens here, over Side Home, and the other beside it. */
+    private fun openPair(pair: AppPair) {
+        val mine = if (isInMultiWindowMode) SideHop.halfOf(windowManager) else null
+        if (mine == null) return openFromWidget(PairLauncher.intent(this, pair))
+        if (launched || leaving) return
+        val (here, beside) = pair.around(mine.first, SplitAccess.running()?.beside(mine) ?: other)
+        val then = packageManager.getLaunchIntentForPackage(here)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
+        launched = true
+        // The one beside it goes first: the other half only takes it from a screen that's still in front.
+        packageManager.getLaunchIntentForPackage(beside)?.let { SideHop.beside(this, mine.opposite, it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        window.decorView.postDelayed({
+            if (!leaving) runCatching { startActivity(then) }.onFailure { Log.w(TAG, "pair, here: ${it.message}") }
+        }, PAIR_STEP_MS)
+        stillHere()
+    }
+
+    /** What was opened may go elsewhere, such as an app that was already in the other half. Then this has to take taps again. */
+    private fun stillHere() {
+        window.decorView.postDelayed({ if (!isFinishing && hasWindowFocus()) launched = false }, WIDGET_OPENS_MS)
     }
 
     /**
@@ -213,10 +287,17 @@ class SideHomeActivity : ComponentActivity() {
         if (SplitAccess.running()?.swap() == true) side = side?.opposite
     }
 
+    /** A tap in a widget comes through here, whether it opens an app or only skips a song. */
+    override fun startIntentSender(intent: IntentSender, fillInIntent: Intent?, flagsMask: Int, flagsValues: Int, extraFlags: Int, options: Bundle?) {
+        widgetTapped = SystemClock.uptimeMillis()
+        super.startIntentSender(intent, fillInIntent, flagsMask, flagsValues, extraFlags, options)
+    }
+
     override fun onStop() {
         super.onStop()
-        // The app picked here now covers this screen: it's done its job.
-        if (launched && !isChangingConfigurations) finishAndRemoveTask()
+        // The app picked here, or opened by a widget, now covers this screen: it's done its job.
+        val opened = launched || SystemClock.uptimeMillis() - widgetTapped < WIDGET_OPENS_MS
+        if (opened && !isChangingConfigurations) finishAndRemoveTask()
     }
 
     companion object {
@@ -233,7 +314,9 @@ class SideHomeActivity : ComponentActivity() {
         private const val SETTLE_MS = 300L
         private const val SOLID_AFTER_MS = 650L
         private const val FOCUS_CHECK_MS = 120L
+        private const val PAIR_STEP_MS = 180L
         private const val LEAVE_AFTER_DIVIDER_MS = 700L
+        private const val WIDGET_OPENS_MS = 3_000L
 
         /**
          * Side Home for [side] of a split, beside [other]. [previous] is the app it replaces, which Back brings back.

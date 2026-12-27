@@ -79,9 +79,10 @@ class PictureBox(context: Context, name: String) {
         file(name).delete()
     }
 
-    /** Deletes every copy that isn't in [names]. */
-    fun keepOnly(names: Collection<String>) {
-        dir.listFiles().orEmpty().filter { it.name !in names }.forEach { it.delete() }
+    /** Deletes every copy that isn't in [names] and was made more than [olderThanMs] ago. */
+    fun keepOnly(names: Collection<String>, olderThanMs: Long = 0) {
+        val before = System.currentTimeMillis() - olderThanMs
+        dir.listFiles().orEmpty().filter { it.name !in names && it.lastModified() <= before }.forEach { it.delete() }
     }
 
     /**

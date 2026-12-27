@@ -5,6 +5,54 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0-beta.7] - 2026-12-26
+
+Widgets for Side Home and the cover screen, made for foldables. Music modes that move to what you play. And the animation no
+longer goes missing after a quiet spell.
+
+### Added
+- **Music modes.** While your phone plays something, the cover screen moves to it, through headphones too. When it stops,
+  your background and widgets come back. Nine modes: Bars, Dots, Line, Waves, Ridges, Ring, Orb, Edge light and Bloom, with
+  eight ready-made looks. Choose the size, shape, place and glow; ten sets of colors, one of them your own two; whether it
+  follows everything, the bass, voices or treble; how calm or punchy it is; what a beat does; and what stays on the screen
+  with it. They're in **Cover > Music modes**, off until you turn them on. Android asks for the **Microphone** permission for
+  this, only then: the microphone itself is never used.
+- **Foldate's own widgets,** ten to start with, made for foldables and drawn as one set: **Two screens** (time on the cover
+  and the inner screen), **Folds** (how often you open your phone), **Hinge** (it moves as you fold), **Pairs** (two apps, one
+  tap), Clock, Calendar, Countdown, Year, Battery and Photo. Most have three designs, the clock eight, and each shows more as
+  you make it bigger.
+- **One look for all of them:** seven to start from, or choose what they're made of, the color, lettering, thickness and
+  corners yourself, and save it. Any widget can have its own look instead.
+- **Widgets in Side Home.** Tap **Add widgets**, or touch and hold an empty spot. Drag them into order, pull a corner to
+  resize, and choose whether each shows in both halves or just one. An app you open from a widget takes over that half, like
+  any other.
+- **Your apps' widgets too,** in Side Home and on the cover screen.
+- **Widgets on the always-on cover screen,** up to four, above or below the clock, or beside it when the phone lies on its
+  side. They're for looking at: the back of the phone doesn't react to touch.
+- **More for the cover screen:** a second clock for another city, a countdown to a day you choose, and how long until the
+  battery is full while it charges.
+- **At night** the cover screen can dim or go off, from 10 in the evening to 7 in the morning. **Stay on** turns it off by
+  itself after 5 minutes to an hour.
+- **Save your own designs** for the cover screen and switch between them.
+- **Report a problem** (in About) puts together what helps to find it, for you to read, copy or share. Nothing is sent by
+  itself, and your apps, messages and pictures are left out.
+
+### Changed
+- **The Cover tab is a short menu now.** Designs, background, clock, text, widgets, layout, music and brightness each have a
+  page of their own, with the preview always in view. On the inner screen the menu stays beside the page.
+- The clock and widgets on the cover screen are centered together, with the same space around them, and drift less to the
+  side than the clock did.
+- Long text on the cover screen goes onto another line instead of getting very small.
+
+### Fixed
+- **An app pair opened the wrong way around** when one of its apps was already in the other half. That app now stays where it is.
+- **Pairs can be opened with TalkBack:** each pair is in the widget's Actions menu.
+- **The animation no longer goes missing after the phone has been idle.** If the phone was still locked as you started to
+  open it, there was no animation, even when your fingerprint or face unlocked it a moment later. Now it plays as soon as
+  the phone unlocks, up to 10 seconds after opening.
+- A late "screen off" message from Android could end the animation of an opening that had just begun.
+- If the phone holds back Foldate's frames after a quiet spell, the animation no longer waits for them to start.
+
 ## [0.5.0-beta.6] - 2026-12-22
 
 Your cover screen gets animations, new clocks and a page to design it. Foldate can keep itself up to date. And Shizuku

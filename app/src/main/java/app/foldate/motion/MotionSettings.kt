@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.service.quicksettings.TileService
 import androidx.core.content.edit
+import app.foldate.sound.SoundLook
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -298,6 +299,12 @@ enum class TextPlace(val label: String) { TOP("Top"), MIDDLE("Middle"), BOTTOM("
 
 enum class TextSide(val label: String) { LEFT("Left"), CENTER("Center"), RIGHT("Right") }
 
+/** Where the widgets go: the clock and text take the rest of the screen. Turned sideways, they're beside each other. */
+enum class WidgetsAt(val label: String, val sideways: String) {
+    TOP("Above the clock", "Left of the clock"),
+    BOTTOM("Below the clock", "Right of the clock"),
+}
+
 /** How long each picture stays. */
 enum class SlideEvery(val label: String, val ms: Long) {
     TEN("10 s", 10_000),
@@ -305,6 +312,7 @@ enum class SlideEvery(val label: String, val ms: Long) {
     MINUTE("1 min", 60_000),
     FIVE("5 min", 300_000),
     HOUR("1 hour", 3_600_000),
+    DAY("1 day", 86_400_000),
 }
 
 /** Which way up it is, for a phone standing on its side. */
@@ -327,6 +335,9 @@ data class AlwaysLook(
     /** The animation's speed and how much of it there is: 0 to 1, with 0.5 as it was made. */
     val speed: Float = 0.5f,
     val amount: Float = 0.5f,
+    /** While the phone plays something, an animation that moves to it takes the background's place. */
+    val music: Boolean = false,
+    val sound: SoundLook = SoundLook(),
     val clock: ClockFace = ClockFace.STACKED,
     val font: ClockFont = ClockFont.STANDARD,
     val weight: ClockWeight = ClockWeight.MIXED,
@@ -344,12 +355,23 @@ data class AlwaysLook(
     /** The next alarm, when it's within a day. */
     val alarm: Boolean = false,
     val message: String = "",
+    /** A second clock, for another place: its time zone, or null. */
+    val zone: String? = null,
+    /** Counts down to this day (days since 1970), or null. */
+    val countTo: Long? = null,
+    val countName: String = "",
+    val widgetsAt: WidgetsAt = WidgetsAt.BOTTOM,
     /** 0 to 1. */
     val brightness: Float = 0.6f,
+    val night: AtNight = AtNight.SAME,
+    val stay: StayOn = StayOn.ALWAYS,
     val turn: AlwaysTurn = AlwaysTurn.UP,
     val chargingOnly: Boolean = false,
 ) {
-    /** This with [other]'s design. What's the user's own stays: pictures, message, what to show, and the screen's settings. */
+    /**
+     * This with [other]'s design. What's the user's own stays: pictures, message, widgets, what to show, and the screen's settings.
+     * So does the music mode, which has designs of its own.
+     */
     fun designedLike(other: AlwaysLook) = copy(
         back = other.back, color = other.color, scene = other.scene, tint = other.tint, speed = other.speed, amount = other.amount,
         clock = other.clock, font = other.font, weight = other.weight, clockSize = other.clockSize, textSize = other.textSize,
@@ -405,6 +427,8 @@ data class MotionSettings(
     val handover: Handover = Handover.EARLY,
     val cover: CoverLook = CoverLook(),
     val always: AlwaysLook = AlwaysLook(),
+    /** Always-on designs the user saved, oldest first. */
+    val designs: List<SavedDesign> = emptyList(),
     /** Run the live animation service. */
     val live: Boolean = false,
     /** Animations the user made, newest last. */
@@ -459,6 +483,8 @@ class MotionSettingsStore(context: Context) {
                 if (a.tint == null) remove("always.tint") else putInt("always.tint", a.tint)
                 putFloat("always.speed", a.speed)
                 putFloat("always.amount", a.amount)
+                putBoolean("always.music", a.music)
+                putString("always.sound", a.sound.fields().joinToString("&") { (k, v) -> "$k=$v" })
                 putString("always.clock", a.clock.name)
                 putString("always.font", a.font.name)
                 putString("always.weight", a.weight.name)
@@ -473,10 +499,17 @@ class MotionSettingsStore(context: Context) {
                 putBoolean("always.alarm", a.alarm)
                 putBoolean("always.battery", a.battery)
                 putString("always.message", a.message)
+                putString("always.zone", a.zone)
+                if (a.countTo == null) remove("always.countTo") else putLong("always.countTo", a.countTo)
+                putString("always.countName", a.countName)
+                putString("always.widgetsAt", a.widgetsAt.name)
+                putString("always.night", a.night.name)
+                putString("always.stay", a.stay.name)
                 putFloat("always.brightness", a.brightness)
                 putString("always.turn", a.turn.name)
                 putBoolean("always.chargingOnly", a.chargingOnly)
             }
+            putString("designs", SavedDesign.encodeAll(next.designs))
             putBoolean("live", next.live)
             putString("customs", CustomAnimation.encodeAll(next.customs))
         }
@@ -556,6 +589,8 @@ class MotionSettingsStore(context: Context) {
                 tint = if (prefs.contains("always.tint")) prefs.getInt("always.tint", 0) else null,
                 speed = prefs.getFloat("always.speed", d.always.speed).coerceIn(0f, 1f),
                 amount = prefs.getFloat("always.amount", d.always.amount).coerceIn(0f, 1f),
+                music = prefs.getBoolean("always.music", d.always.music),
+                sound = SoundLook.of(fields(prefs.getString("always.sound", null).orEmpty())),
                 font = enumOr(prefs.getString("always.font", null), d.always.font),
                 // Before there was a choice, the clock on one line was light throughout.
                 weight = enumOr(
@@ -577,10 +612,17 @@ class MotionSettingsStore(context: Context) {
                 alarm = prefs.getBoolean("always.alarm", d.always.alarm),
                 battery = prefs.getBoolean("always.battery", d.always.battery),
                 message = prefs.getString("always.message", null).orEmpty(),
+                zone = prefs.getString("always.zone", null),
+                countTo = if (prefs.contains("always.countTo")) prefs.getLong("always.countTo", 0) else null,
+                countName = prefs.getString("always.countName", null).orEmpty(),
+                widgetsAt = enumOr(prefs.getString("always.widgetsAt", null), d.always.widgetsAt),
+                night = enumOr(prefs.getString("always.night", null), d.always.night),
+                stay = enumOr(prefs.getString("always.stay", null), d.always.stay),
                 brightness = prefs.getFloat("always.brightness", d.always.brightness).coerceIn(0f, 1f),
                 turn = enumOr(prefs.getString("always.turn", null), d.always.turn),
                 chargingOnly = prefs.getBoolean("always.chargingOnly", d.always.chargingOnly),
             ),
+            designs = SavedDesign.decodeAll(prefs.getString("designs", null)),
             live = prefs.getBoolean("live", d.live),
             customs = CustomAnimation.decodeAll(prefs.getString("customs", null)),
         )

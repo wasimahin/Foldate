@@ -17,9 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,77 +51,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.foldate.BuildConfig
 import app.foldate.split.AccessSetup
 import app.foldate.split.SplitAccess
 import app.foldate.split.WallpaperWash
 import app.foldate.ui.ChoiceBlock
 import app.foldate.ui.FoldIcons
 import app.foldate.ui.Hint
-import app.foldate.ui.PageColumn
-import app.foldate.ui.PageHeader
 import app.foldate.ui.RowDivider
 import app.foldate.ui.Section
-import app.foldate.ui.SectionBody
 import app.foldate.ui.SwitchRow
 import kotlin.math.roundToInt
 
-/** The Cover tab: what the outer screen does while the phone is open, and while it opens and folds. */
-@Composable
-fun CoverTab(hub: MotionHub, wide: Boolean) {
-    val settings by hub.settings.settings.collectAsStateWithLifecycle()
-    val status by hub.status.collectAsStateWithLifecycle()
-    val header = @Composable { PageHeader("Cover", "What the cover screen shows while your phone is open") }
-    // Debug builds show it everywhere, so it can be checked on the emulator, which can't light both.
-    val unable = status.connected && !status.canLightBoth
-    val note = @Composable {
-        when {
-            !settings.live -> Section { SectionBody { Hint("This needs Fold animation, which is off. Turn it on in Flow.") } }
-            unable -> Section { SectionBody { Hint("This phone doesn't let apps light both screens, so there's nothing to set up here.") } }
-        }
-    }
-    if (unable && !BuildConfig.DEBUG) {
-        PageColumn {
-            header()
-            note()
-        }
-        return
-    }
-    var customizing by rememberSaveable { mutableStateOf(false) }
-    if (customizing) {
-        AlwaysEditor(hub, settings) { customizing = false }
-        return
-    }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (wide && maxWidth >= 700.dp) {
-            Row(Modifier.fillMaxSize()) {
-                PageColumn(Modifier.weight(0.5f), padding = PaddingValues(start = 24.dp, end = 10.dp, top = 8.dp, bottom = 32.dp)) {
-                    header()
-                    note()
-                    AlwaysSection(hub, settings) { customizing = true }
-                }
-                PageColumn(Modifier.weight(0.5f), padding = PaddingValues(start = 10.dp, end = 24.dp, top = 20.dp, bottom = 32.dp)) {
-                    CoverSection(hub, settings)
-                }
-            }
-        } else {
-            PageColumn {
-                header()
-                note()
-                AlwaysSection(hub, settings) { customizing = true }
-                CoverSection(hub, settings)
-            }
-        }
-    }
-}
-
 /** Both screens lit: what the cover screen shows meanwhile, and when a fold moves the app to it. */
 @Composable
-private fun CoverSection(hub: MotionHub, settings: MotionSettings) {
+internal fun CoverSection(hub: MotionHub, settings: MotionSettings) {
     val look = settings.cover
     fun change(next: CoverLook) = hub.settings.update { it.copy(cover = next) }
-    Section(title = "Opening and folding") {
+    Section {
         SwitchRow(
             "Light both screens",
             settings.bothScreens,

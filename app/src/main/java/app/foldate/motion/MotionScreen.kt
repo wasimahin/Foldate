@@ -842,9 +842,9 @@ private fun EdgePicker(edge: EdgeColor, themeGlow: Int, onPick: (EdgeColor) -> U
 
 internal enum class SwatchKind { COLOR, CLEAR, NONE, RAINBOW }
 
-/** A round color to pick, with its name under it. */
+/** A round color to pick, with its name under it. [brush] is for more than one color, with [color] the one in the middle. */
 @Composable
-internal fun Swatch(label: String, color: Color?, selected: Boolean, kind: SwatchKind = SwatchKind.COLOR, onClick: () -> Unit) {
+internal fun Swatch(label: String, color: Color?, selected: Boolean, kind: SwatchKind = SwatchKind.COLOR, brush: Brush? = null, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val ring by animateColorAsState(if (selected) c.primary else Color.Transparent, tween(180), label = "swatch")
     val fill = when (kind) {
@@ -862,11 +862,12 @@ internal fun Swatch(label: String, color: Color?, selected: Boolean, kind: Swatc
             .drawBehind {
                 drawLine(c.onSurfaceVariant.copy(alpha = 0.6f), Offset(size.width * 0.25f, size.height * 0.75f), Offset(size.width * 0.75f, size.height * 0.25f), 2.dp.toPx(), StrokeCap.Round)
             }
-        SwatchKind.COLOR -> Modifier.background(color ?: Color.Transparent)
+        SwatchKind.COLOR -> if (brush != null) Modifier.background(brush) else Modifier.background(color ?: Color.Transparent)
     }
     Column(
         Modifier
-            .width(62.dp)
+            // Room for the names when text is set larger.
+            .width(62.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.35f))
             .clip(RoundedCornerShape(14.dp))
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = 4.dp),
@@ -1181,8 +1182,8 @@ private fun LiveCard(hub: MotionHub, settings: MotionSettings) {
             ) { Text("Allow display over other apps") }
         } else if (on) {
             Text(
-                "Try it: with your phone unlocked, close it and open it again. Android doesn't let apps draw over " +
-                    "the lock screen, so there's no animation while it's locked.",
+                "Try it: close your phone and open it again. Android doesn't let apps draw over the lock screen, so if " +
+                    "it's locked, the animation plays as you unlock it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = soft,
             )

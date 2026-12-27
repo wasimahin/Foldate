@@ -5,11 +5,14 @@ import android.content.Context
 import android.hardware.camera2.CameraManager
 import android.os.BatteryManager
 import android.os.Handler
+import android.os.SystemClock
 import android.util.Log
+import java.util.Calendar
 
 /**
  * When the always-on cover screen has to step aside: while any app uses a camera (camera apps light the cover screen
- * themselves, to show people their picture), and off the charger if the user wants it only there.
+ * themselves, to show people their picture), off the charger if the user wants it only there, at night if they want it
+ * off then, and once it has been on as long as they want.
  *
  * Android tells any app that a camera is in use, but not by which app or for what. No permission is needed.
  */
@@ -38,5 +41,28 @@ class AlwaysWatch(context: Context, private val handler: Handler, private val on
         inUse.clear()
     }
 
-    fun allows(look: AlwaysLook): Boolean = inUse.isEmpty() && (!look.chargingOnly || battery.isCharging)
+    private val timer = StayTimer()
+    private val again = Runnable { onChange() }
+
+    /** The phone was shut or its screen went off: the next time it's open, its time starts anew. */
+    fun fresh() = timer.fresh()
+
+    /** [showing]: it's on right now. Asks to be asked again when the clock alone would change the answer. */
+    fun allows(look: AlwaysLook, showing: Boolean): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val at = Calendar.getInstance()
+        if (showing) timer.on(now)
+        handler.removeCallbacks(again)
+        if (!on) return false
+        val night = look.night == AtNight.OFF
+        listOfNotNull(timer.left(look.stay, now), if (night) untilNightChanges(at) else null).minOrNull()?.let {
+            handler.postDelayed(again, it + 200)
+        }
+        return inUse.isEmpty() && (!look.chargingOnly || battery.isCharging) && !(night && isNight(at)) && !timer.over(look.stay, now)
+    }
+
+    fun close() {
+        listen(false)
+        handler.removeCallbacks(again)
+    }
 }

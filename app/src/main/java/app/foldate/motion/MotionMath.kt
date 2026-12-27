@@ -169,12 +169,10 @@ private const val MIN_SPAN_DEG = 20f
 const val LATE_REVEAL_MS = 450L
 
 /**
- * Where the always-on cover screen's text sits in [minute]: on a circle of 5% of [unit], or half that, in steps that
- * don't repeat for 24 minutes, so no pixel stays lit for long.
+ * Where the always-on cover screen's text and widgets sit in [minute]: around their place, in steps that don't repeat for 24
+ * minutes, so no pixel stays lit for long. Mostly up and down: being off to one side is easy to see.
  */
 internal fun textNudge(minute: Long, unit: Float): Pair<Float, Float> {
     val step = (minute * 7 % 24).toInt()
-    val angle = step * PI / 12
-    val reach = unit * if (step % 2 == 0) 0.05f else 0.025f
-    return reach * cos(angle).toFloat() to reach * sin(angle).toFloat()
+    return unit * 0.012f * cos(step * PI / 12).toFloat() to unit * 0.04f * (step / 11.5f - 1f)
 }

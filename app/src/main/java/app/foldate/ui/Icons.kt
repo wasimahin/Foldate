@@ -248,6 +248,80 @@ object FoldIcons {
         }
     }
 
+    /** Designs: a star of light. */
+    val Spark: ImageVector by lazy {
+        line("Spark") {
+            moveTo(11f, 4.5f); curveTo(11.6f, 9.2f, 13.3f, 10.9f, 18f, 11.5f); curveTo(13.3f, 12.1f, 11.6f, 13.8f, 11f, 18.5f)
+            curveTo(10.4f, 13.8f, 8.7f, 12.1f, 4f, 11.5f); curveTo(8.7f, 10.9f, 10.4f, 9.2f, 11f, 4.5f); close()
+            moveTo(18.5f, 16.5f); lineTo(18.5f, 20.5f); moveTo(16.5f, 18.5f); lineTo(20.5f, 18.5f)
+        }
+    }
+
+    /** Background: a picture with hills and a sun. */
+    val Picture: ImageVector by lazy {
+        line("Picture") {
+            roundRect(3.5f, 5f, 20.5f, 19f, 2.6f)
+            circle(8.6f, 9.8f, 1.5f)
+            moveTo(4f, 17.2f); lineTo(9.2f, 13.4f); lineTo(12f, 15.4f); lineTo(16f, 11.6f); lineTo(20.2f, 15.4f)
+        }
+    }
+
+    val Clock: ImageVector by lazy {
+        line("Clock") {
+            circle(12f, 12f, 8.5f)
+            moveTo(12f, 7.2f); lineTo(12f, 12f); lineTo(15.4f, 14f)
+        }
+    }
+
+    val Letters: ImageVector by lazy {
+        line("Letters") {
+            moveTo(3.8f, 18f); lineTo(8.6f, 6f); lineTo(13.4f, 18f)
+            moveTo(5.5f, 14f); lineTo(11.7f, 14f)
+            circle(17.4f, 15.2f, 2.8f)
+            moveTo(20.2f, 12.2f); lineTo(20.2f, 18f)
+        }
+    }
+
+    /** Widgets: a board of them, in three sizes. */
+    val Widgets: ImageVector by lazy {
+        line("Widgets") {
+            roundRect(4f, 4f, 20f, 10.5f, 2f)
+            roundRect(4f, 13.5f, 10.5f, 20f, 2f)
+            roundRect(13.5f, 13.5f, 20f, 20f, 2f)
+        }
+    }
+
+    /** Layout: a line of text in the middle, with arrows up and down from it. */
+    val Layout: ImageVector by lazy {
+        line("Layout") {
+            moveTo(5f, 12f); lineTo(19f, 12f)
+            moveTo(12f, 9f); lineTo(12f, 3.8f); moveTo(9.6f, 6.2f); lineTo(12f, 3.8f); lineTo(14.4f, 6.2f)
+            moveTo(12f, 15f); lineTo(12f, 20.2f); moveTo(9.6f, 17.8f); lineTo(12f, 20.2f); lineTo(14.4f, 17.8f)
+        }
+    }
+
+    /** Music modes: a sound, as bars. */
+    val Music: ImageVector by lazy {
+        line("Music", width = 2f) {
+            moveTo(4.5f, 10f); lineTo(4.5f, 14f)
+            moveTo(8.25f, 7f); lineTo(8.25f, 17f)
+            moveTo(12f, 4f); lineTo(12f, 20f)
+            moveTo(15.75f, 8f); lineTo(15.75f, 16f)
+            moveTo(19.5f, 10.5f); lineTo(19.5f, 13.5f)
+        }
+    }
+
+    /** Brightness: a sun. */
+    val Sun: ImageVector by lazy {
+        line("Sun") {
+            circle(12f, 12f, 3.8f)
+            moveTo(12f, 3f); lineTo(12f, 5f); moveTo(12f, 19f); lineTo(12f, 21f)
+            moveTo(3f, 12f); lineTo(5f, 12f); moveTo(19f, 12f); lineTo(21f, 12f)
+            moveTo(5.6f, 5.6f); lineTo(7f, 7f); moveTo(17f, 17f); lineTo(18.4f, 18.4f)
+            moveTo(18.4f, 5.6f); lineTo(17f, 7f); moveTo(7f, 17f); lineTo(5.6f, 18.4f)
+        }
+    }
+
     /** Close: an X. */
     val Close: ImageVector by lazy {
         line("Close") { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }

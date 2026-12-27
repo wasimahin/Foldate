@@ -16,6 +16,11 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Foldate may update itself without a tap each time, once you've let it install updates. Only ever itself. -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Only for the cover screen animation that moves to sound, and asked for only when you choose it. Android wants these
+         of any app that looks at what the phone itself is playing. The microphone is never used. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Turn the animation back on after a restart, if it was on. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -75,6 +80,16 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Foldate.SideHome" />
+
+        <!-- Choosing a widget for Side Home or the cover screen, and its settings. Opens in the half it's asked for from. -->
+        <activity
+            android:name=".widgets.WidgetPickerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Foldate" />
 
         <service
             android:name=".motion.MotionService"

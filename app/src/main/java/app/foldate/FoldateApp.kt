@@ -3,12 +3,18 @@ package app.foldate
 
 import android.app.Application
 import app.foldate.motion.MotionHub
+import app.foldate.report.CrashNote
+import app.foldate.sound.SoundSource
 import app.foldate.split.Launchables
 import app.foldate.split.PairStore
 import app.foldate.split.SideHistory
 import app.foldate.split.SideHomeSettings
 import app.foldate.ui.IconCache
 import app.foldate.update.Updater
+import app.foldate.widgets.WidgetFeed
+import app.foldate.widgets.WidgetStore
+import app.foldate.widgets.own.FoldLog
+import app.foldate.widgets.own.OwnSource
 
 class FoldateApp : Application() {
     lateinit var container: AppContainer
@@ -16,6 +22,7 @@ class FoldateApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashNote.watch(this)
         container = AppContainer(this)
         container.updater.tidy()
         container.updater.keepWatch()
@@ -31,4 +38,8 @@ class AppContainer(app: Application) {
     val launchables = Launchables(app, onChanged = iconCache::forget)
     val sideHistory = SideHistory(app)
     val sideHome = SideHomeSettings(app)
+    val widgets = WidgetStore(app)
+    val folds = FoldLog(app)
+    val sound = SoundSource(app)
+    val widgetFeed = WidgetFeed(app, widgets, OwnSource(app, widgets.look, folds, pairs, motion.running))
 }

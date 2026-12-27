@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.foldate.motion
 
+import app.foldate.sound.SoundDesign
+import app.foldate.sound.SoundLook
+import kotlin.math.abs
 import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -12,6 +15,7 @@ class AlwaysViewTest {
         val spots = (0L until 24L).map { textNudge(it, 1_000f) }
         assertEquals("a new place each minute", 24, spots.map { (x, y) -> x.toInt() to y.toInt() }.toSet().size)
         assertTrue(spots.all { (x, y) -> hypot(x, y) <= 50.1f })
+        assertTrue("never visibly to one side", spots.all { (x, _) -> abs(x) <= 12.1f })
         assertTrue("far enough to rest what was lit", spots.zipWithNext { a, b -> hypot(a.first - b.first, a.second - b.second) }.min() > 20f)
         assertTrue("and centred over time", hypot(spots.map { it.first }.average(), spots.map { it.second }.average()) < 1.0)
     }
@@ -42,6 +46,7 @@ class AlwaysViewTest {
         val mine = AlwaysLook(
             on = true, pictures = listOf("a.jpg"), every = SlideEvery.HOUR, fill = false, battery = true, alarm = true, message = "Hello",
             brightness = 0.2f, turn = AlwaysTurn.LEFT, chargingOnly = true, hours = HourStyle.TWENTY_FOUR,
+            music = true, sound = SoundLook(SoundDesign.ORB),
         )
         for ((name, preset) in AlwaysLook.PRESETS) {
             val next = mine.designedLike(preset)

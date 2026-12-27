@@ -59,6 +59,8 @@ data class MotionReport(
     val fold: Boolean,
     val coverWasAwake: Boolean,
     val startDeg: Int? = null,
+    /** Unfold: it began on the lock screen, and this is when the phone was unlocked. */
+    val unlockMs: Long? = null,
     val requestMs: Long? = null,
     val requestDeg: Int? = null,
     /** Unfold: the inner screen took over. Fold: the cover screen took over. */
@@ -94,6 +96,7 @@ data class MotionReport(
             if (clearMs != null) append(", clear (+$clearMs ms)")
         } else {
             append(if (coverWasAwake) "From the cover screen" else "From sleep")
+            if (unlockMs != null) append(", unlocked (+$unlockMs ms)")
             if (requestMs != null) append(", asked for the inner screen${at(requestDeg)} (+$requestMs ms)")
             if (switchMs != null) append(", inner screen took over${at(switchDeg)} (+$switchMs ms)")
             if (clearMs != null) append(", fully revealed${at(clearDeg)} (+$clearMs ms)")
@@ -222,8 +225,18 @@ class MotionSession(
     /** Is the screen on? Set by the service from PowerManager. */
     var coverAwake = true
 
-    /** False while the phone is locked: app overlays can't draw over the lock screen, so only Early wake runs. */
+    /**
+     * False while the animation can't be drawn: app overlays can't show over the lock screen. An opening that began then
+     * waits for the unlock ([awaitingUnlock]).
+     */
     var veilAllowed = true
+
+    /**
+     * An opening began on the lock screen and nothing could be drawn yet. A fingerprint or a face often unlocks the phone
+     * a moment after it starts to open, and a PIN takes a little longer, so the animation plays as soon as it's unlocked.
+     * The service keeps looking for that.
+     */
+    val awaitingUnlock get() = phase == VeilPhase.WAITING && !showVeil
 
     /** False when the phone can't light both screens right now. Set by the service. */
     var bothAllowed = false
@@ -331,6 +344,12 @@ class MotionSession(
         val dt = if (lastFrameAt < 0) 0f else ((now - lastFrameAt) / 1000f).coerceIn(0f, 0.05f)
         lastFrameAt = now
         val glided = track.glide(now)
+        if (awaitingUnlock && veilAllowed && !waitedTooLong(now)) {
+            // Unlocked in time. The window goes up now, and says which screen it's on.
+            showVeil = true
+            waitFrom = now
+            report = report?.copy(unlockMs = now - beganAt)
+        }
         val ready = screenAt >= 0 && now - screenAt >= HOLD_MS
         val previous = spring.value
         when (phase) {
@@ -464,6 +483,12 @@ class MotionSession(
         dimSpring.value = dimSpring.value.coerceIn(0f, 1f)
     }
 
+    /** The phone is shut, as far as the phone says. */
+    val shut get() = committed == "CLOSED"
+
+    /** The phone is open, as far as its screens go: not shut, nor only starting to open. Null until it's known. */
+    val opened: Boolean? get() = committed?.let { it != "CLOSED" && it != "TENT" }
+
     /** The always-on cover screen is up and nothing about it is changing, so no frames are needed for it. */
     val coverSteady get() = early.resting && early.landed && !early.finishing && coverSpring.value > 0.995f && restSpring.value > 0.995f
 
@@ -522,17 +547,22 @@ class MotionSession(
 
     /**
      * While the phone is part open (TENT) a slow hand can take seconds to reach the point where One UI switches
-     * screens, so keep waiting; after any other commit the switch should follow within [MAX_WAIT_MS].
+     * screens, so keep waiting; after any other commit the switch should follow within [MAX_WAIT_MS]. A locked phone gets
+     * longer, for someone to unlock it.
      */
-    private fun waitedTooLong(now: Long) =
-        now - waitFrom >= if (committed == "TENT") MAX_TENT_WAIT_MS else MAX_WAIT_MS
+    private fun waitedTooLong(now: Long) = now - waitFrom >= when {
+        awaitingUnlock -> MAX_UNLOCK_WAIT_MS
+        committed == "TENT" -> MAX_TENT_WAIT_MS
+        else -> MAX_WAIT_MS
+    }
 
     private fun startReveal(angle: Float, now: Long) {
         revealAt = now
         val span = revealSpan(angle, settings.reveal)
         revealFrom = span.start
         revealTo = span.endInclusive
-        revealTimed = estimated && revealFrom > settings.reveal.fromDeg
+        // After a late unlock the hand may have finished already, so the hinge alone wouldn't carry it to the end.
+        revealTimed = (estimated || report?.unlockMs != null) && revealFrom > settings.reveal.fromDeg
     }
 
     /** Idle enough for a new opening: nothing running, or only the cover screen clearing after a fold. */
@@ -562,8 +592,10 @@ class MotionSession(
             return
         }
         when {
-            !active() && !closedSeen && canFold() && !stoppedShort && startsFold(deg) ->
+            (!active() || awaitingUnlock) && !closedSeen && canFold() && !stoppedShort && startsFold(deg) -> {
+                if (awaitingUnlock) end("the phone was locked, so only early wake ran", now)
                 beginFold(deg, now, out)
+            }
             phase == VeilPhase.FOLLOWING && motion == Motion.OPENING -> {
                 extreme = max(extreme, deg)
                 if (extreme - deg >= wakeTuning.reversalDeg) turn(Motion.FOLDING, deg, now, out)
@@ -616,12 +648,7 @@ class MotionSession(
             // From the cover screen One UI commits TENT at the lid switch; from sleep it goes straight to OPENED.
             "TENT" -> if (free() && closedSeen) beginOpen(now, coverAwake)
             // Both screens lit (by Foldate, or by another app such as the camera) isn't an opening.
-            "OPENED", "HALF_OPENED" -> {
-                if (free() && closedSeen) beginOpen(now, false)
-                // Nothing can be drawn over the lock screen, so this opening is over. Waiting for more would make a
-                // fold soon after unlocking go unnoticed.
-                if (phase == VeilPhase.WAITING && !showVeil) end("the phone was locked, so only early wake ran", now)
-            }
+            "OPENED", "HALF_OPENED" -> if (free() && closedSeen) beginOpen(now, false)
         }
         early.onCommit(name, now, coverAwake, out)
     }
@@ -715,7 +742,7 @@ class MotionSession(
                 (phase == VeilPhase.WAITING || phase == VeilPhase.FOLLOWING || (early.active && !early.held)) -> {
                 rested = true
                 early.hold(now, out)
-                if (phase == VeilPhase.WAITING || phase == VeilPhase.FOLLOWING) {
+                if ((phase == VeilPhase.WAITING && !awaitingUnlock) || phase == VeilPhase.FOLLOWING) {
                     clear("rested at ${track.last}°, so it finished by itself", now)
                 }
             }
@@ -827,6 +854,9 @@ class MotionSession(
 
         /** Waiting part open (TENT): a slow unfold can take this long to reach One UI's switch at about 92°. */
         const val MAX_TENT_WAIT_MS = 10_000L
+
+        /** Opened onto the lock screen: unlocked within this, the animation still belongs to that opening. */
+        const val MAX_UNLOCK_WAIT_MS = 10_000L
         const val MAX_SHOW_MS = 5_000L
         const val MAX_FOLD_MS = 5_000L
 

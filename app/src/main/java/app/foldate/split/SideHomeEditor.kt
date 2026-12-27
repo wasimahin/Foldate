@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.foldate.AppContainer
 import app.foldate.motion.Amount
 import app.foldate.motion.CoverColor
 import app.foldate.ui.ChoiceBlock
@@ -97,6 +98,8 @@ import app.foldate.ui.FoldIcons
 import app.foldate.ui.Hint
 import app.foldate.ui.IconCache
 import app.foldate.ui.LinkRow
+import app.foldate.ui.NameDialog
+import app.foldate.ui.OwnPill
 import app.foldate.ui.PageColumn
 import app.foldate.ui.Pill
 import app.foldate.ui.PictureBox
@@ -104,6 +107,9 @@ import app.foldate.ui.RowDivider
 import app.foldate.ui.Section
 import app.foldate.ui.SettingRow
 import app.foldate.ui.SwitchRow
+import app.foldate.widgets.HeldWidgets
+import app.foldate.widgets.WidgetPlace
+import app.foldate.widgets.WidgetSection
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -114,8 +120,11 @@ private enum class Choosing(val title: String) { PICKED("Apps in Side Home"), HI
 
 /** Customize Side Home: a live picture of it, and everything that can be changed. Changes apply at once. */
 @Composable
-internal fun SideHomeEditor(sideHome: SideHomeSettings, history: SideHistory, launchables: Launchables, icons: IconCache, onClose: () -> Unit) {
+internal fun SideHomeEditor(container: AppContainer, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
+    val sideHome = container.sideHome
+    val launchables = container.launchables
+    val icons = container.iconCache
     val layout by sideHome.layout.collectAsStateWithLifecycle()
     val apps = launchables.current()
     var choosing by rememberSaveable { mutableStateOf<Choosing?>(null) }
@@ -126,17 +135,17 @@ internal fun SideHomeEditor(sideHome: SideHomeSettings, history: SideHistory, la
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.width(300.dp).fillMaxHeight().padding(start = 24.dp, top = 8.dp, bottom = 24.dp)) {
                     EditorHeader(onClose)
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Preview(layout, launchables, icons) }
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Preview(layout, container) }
                 }
                 PageColumn(Modifier.weight(1f), padding = PaddingValues(start = 20.dp, end = 24.dp, top = 20.dp, bottom = 32.dp)) {
-                    Controls(sideHome, history, layout, apps, icons) { choosing = it }
+                    Controls(container, layout, apps) { choosing = it }
                 }
             }
         } else {
             PageColumn {
                 EditorHeader(onClose)
-                Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) { Preview(layout, launchables, icons) }
-                Controls(sideHome, history, layout, apps, icons) { choosing = it }
+                Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) { Preview(layout, container) }
+                Controls(container, layout, apps) { choosing = it }
             }
         }
     }
@@ -170,7 +179,9 @@ private fun EditorHeader(onClose: () -> Unit) {
 
 /** Side Home itself, at the size it has in one half of the Fold 8, drawn smaller. Touching it does nothing. */
 @Composable
-private fun Preview(layout: SideLayout, launchables: Launchables, icons: IconCache) {
+private fun Preview(layout: SideLayout, container: AppContainer) {
+    val widgets by container.widgets.side.collectAsStateWithLifecycle()
+    val held = remember { HeldWidgets() }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val scale = minOf(maxWidth / HALF_W, maxHeight / HALF_H)
         Box(
@@ -189,10 +200,11 @@ private fun Preview(layout: SideLayout, launchables: Launchables, icons: IconCac
                     .requiredSize(HALF_W, HALF_H),
             ) {
                 SideHomeScreen(
-                    apps = launchables, icons = icons, layout = layout, revealed = true,
+                    apps = container.launchables, icons = container.iconCache, layout = layout, revealed = true,
                     suggestions = { installed -> installed.sorted().take(SideLayout.MAX_DOCK) }, suggestionsReady = true,
                     previous = null, other = null, canSwap = false, canFullScreen = false,
                     onOpen = {}, onBack = {}, onFullOther = {}, onSwap = {}, preview = true,
+                    board = SideBoard(container.widgetFeed, widgets, held, onChange = {}, onAdd = {}, onCustomize = {}),
                 )
             }
             Box(
@@ -205,16 +217,19 @@ private fun Preview(layout: SideLayout, launchables: Launchables, icons: IconCac
 }
 
 @Composable
-private fun Controls(
-    sideHome: SideHomeSettings,
-    history: SideHistory,
-    layout: SideLayout,
-    apps: List<Launchable>?,
-    icons: IconCache,
-    onChoose: (Choosing) -> Unit,
-) {
+private fun Controls(container: AppContainer, layout: SideLayout, apps: List<Launchable>?, onChoose: (Choosing) -> Unit) {
+    val sideHome = container.sideHome
+    val history = container.sideHistory
+    val icons = container.iconCache
     fun change(next: SideLayout) = sideHome.setLayout(next)
     Layouts(sideHome, layout)
+
+    val widgets by container.widgets.side.collectAsStateWithLifecycle()
+    WidgetSection(
+        container, widgets, WidgetPlace.SIDE_HOME,
+        footer = "They sit above the apps, whichever layout you use. In Side Home, touch and hold a widget or an empty spot to move, " +
+            "resize or remove them, or to choose which half they're in.",
+    ) { container.widgets.setSide(it) }
 
     Section(title = "Arrangement") {
         ChoiceBlock("Apps as", SideArrange.entries, layout.arrange, { it.label }) { change(layout.copy(arrange = it)) }
@@ -277,7 +292,7 @@ private fun Controls(
 private fun Layouts(sideHome: SideHomeSettings, layout: SideLayout) {
     val saved by sideHome.saved.collectAsStateWithLifecycle()
     var naming by rememberSaveable { mutableStateOf(false) }
-    Section(title = "Layouts", footer = "Foldate's layouts change the arrangement. Yours bring back everything: the apps and the background too.") {
+    Section(title = "Layouts", footer = "Foldate's layouts change the arrangement. Yours bring back the apps and the background too. Widgets stay as they are.") {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SideLayout.PRESETS.forEach { p ->
@@ -286,44 +301,13 @@ private fun Layouts(sideHome: SideHomeSettings, layout: SideLayout) {
             }
             if (saved.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    saved.forEach { mine ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Pill(mine.name, mine == layout) { sideHome.setLayout(mine) }
-                            Box(
-                                Modifier.size(32.dp).clip(CircleShape).clickable(onClickLabel = "Delete ${mine.name}", role = Role.Button) { sideHome.forget(mine.name) },
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(FoldIcons.Close, "Delete ${mine.name}", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        }
-                    }
+                    saved.forEach { mine -> OwnPill(mine.name, mine == layout, onDelete = { sideHome.forget(mine.name) }) { sideHome.setLayout(mine) } }
                 }
             }
             FilledTonalButton(onClick = { naming = true }) { Text("Save this layout") }
         }
     }
-    if (naming) {
-        var name by rememberSaveable { mutableStateOf(layout.name) }
-        fun save() {
-            if (name.isBlank()) return
-            sideHome.saveAs(name)
-            naming = false
-        }
-        AlertDialog(
-            onDismissRequest = { naming = false },
-            title = { Text("Save this layout") },
-            text = {
-                // The keyboard's own key saves too: a floating keyboard can cover the button.
-                OutlinedTextField(
-                    name, { name = it.take(24).replace("\n", "") }, label = { Text("Name") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { save() }),
-                )
-            },
-            confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = { save() }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } },
-        )
-    }
+    if (naming) NameDialog("Save this layout", layout.name, onDismiss = { naming = false }) { sideHome.saveAs(it) }
 }
 
 @Composable

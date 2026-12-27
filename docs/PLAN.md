@@ -5,7 +5,7 @@
 **Platform:** Android, Kotlin, Jetpack Compose
 **Working package id:** `app.foldate` (placeholder; settle it before the first Play upload)
 
-Research behind this plan: [research/hinge-and-motion.md](research/hinge-and-motion.md) and the Phase 0 notes in this folder.
+Research behind this plan: [research/hinge-and-motion.md](research/hinge-and-motion.md), [research/widgets.md](research/widgets.md), [research/sound.md](research/sound.md) and the Phase 0 notes in this folder.
 
 **Update, December 22, 2026:** Shizuku was removed after 0.5.0-beta.5.1, and with it Power mode. Everything Foldate does
 now works without it; the parts of this plan that mention Shizuku or Power mode are kept as history.
@@ -23,7 +23,8 @@ It has four parts, built in this order:
 | **Fit** | Apps that are boxed in (letterboxed) or look wrong on the inner screen | High. A predictions-only tab was built, then removed from the app in December 2026: testers didn't use it. It returns only if it can fix apps, not just guess | Standard, plus Power mode |
 | **Split** | Multitasking that works with every app | Medium; mostly guidance and shortcuts | Standard |
 | **Flow** | Lag and abruptness when folding or unfolding | Medium. Power mode's Early wake cuts the lag (inner screen lights at about 30° instead of 122°); the motion layer hides what's left | Standard, plus Power mode |
-| **Split: Side Home** | A home screen for one half of a split: pick an app there and it opens in that half | Built (December 2026). In 0.5.0-beta.1 the Quick Settings tile became the one way in, after the owner found the swipe handles too complex to start; tile emulator-tested over one app, in a split and on the home screen. In 0.5.0-beta.2 a split gives both halves Side Home, and the restricted-settings setup is guided. In 0.5.0-beta.3 the bars under each half of a split came back (owner's request), on by default, with a switch | With Foldate's accessibility service (one setup step): the Side Home tile beside any app, or Duo Home from the home screen. Pairs with no setup |
+| **Split: Side Home** | A home screen for one half of a split: pick an app there and it opens in that half | Built (December 2026). In 0.5.0-beta.1 the Quick Settings tile became the one way in, after the owner found the swipe handles too complex to start; tile emulator-tested over one app, in a split and on the home screen. In 0.5.0-beta.2 a split gives both halves Side Home, and the restricted-settings setup is guided. In 0.5.0-beta.3 the bars under each half of a split came back (owner's request), on by default, with a switch. In 0.5.0-beta.7: widgets in Side Home and on the cover screen, from other apps and the first ten of Foldate's own ([plan](research/widgets.md)) | With Foldate's accessibility service (one setup step): the Side Home tile beside any app, or Duo Home from the home screen. Pairs with no setup |
+| **Cover** | A second screen that's dark while the phone is open | Built in 0.5.0-beta.6 (animations, clocks). In 0.5.0-beta.7: widgets, Music modes that move to what the phone plays ([research](research/sound.md)), and a menu with a page for each part | Standard. Music modes need the Microphone permission, asked for only when turned on |
 
 Guiding rule: **never promise what an app can't do.** Hardware limits and Samsung's own gesture handling stay out of reach. Display power is reachable only in Power mode, and only briefly (Early wake). Where a fix really belongs to Samsung, Foldate gathers the evidence (measurements, demos) and helps pitch it.
 

@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.view.WindowManager
 import app.foldate.BuildConfig
 
 /**
@@ -42,7 +43,7 @@ class SideHop : Activity() {
 
     private fun wanted() = intent.getStringExtra(EXTRA_SIDE)?.let { runCatching { Side.valueOf(it) }.getOrNull() }
 
-    private fun half() = halfOf(windowManager.currentWindowMetrics.bounds.box(), windowManager.maximumWindowMetrics.bounds.box())
+    private fun half() = halfOf(windowManager)
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -54,6 +55,11 @@ class SideHop : Activity() {
         stepped = true
         val home = intent.getParcelableExtra(EXTRA_HOME, Intent::class.java) ?: return leave()
         val want = wanted() ?: return leave()
+        if (intent.getBooleanExtra(EXTRA_APP, false)) {
+            // Beside a Side Home that's in a half itself, so this is in the other one.
+            launch(home)
+            return leave()
+        }
         if (!inHalf) {
             // Over the split: the next stone lands in one of its halves.
             launch(
@@ -96,6 +102,7 @@ class SideHop : Activity() {
         private const val EXTRA_SIDE = "side"
         private const val EXTRA_IN_HALF = "in_half"
         private const val EXTRA_STARTED = "started"
+        private const val EXTRA_APP = "app"
         private const val FOCUS_WAIT_MS = 250L
         private const val STONE_FLAGS =
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
@@ -110,9 +117,26 @@ class SideHop : Activity() {
             runCatching { context.startActivity(i) }.onFailure { Log.w(TAG, "open: ${it.message}") }
         }
 
+        /**
+         * Opens [app] in the other half than [from], which is in one itself. Not just "beside": some apps start themselves
+         * again when they open, "beside" and all, and would end up back in this half.
+         */
+        fun beside(from: Activity, side: Side, app: Intent) {
+            val i = Intent(from, SideHop::class.java)
+                .setFlags(STONE_FLAGS or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+                .putExtra(EXTRA_SIDE, side.name)
+                .putExtra(EXTRA_HOME, app)
+                .putExtra(EXTRA_IN_HALF, true)
+                .putExtra(EXTRA_APP, true)
+            runCatching { from.startActivity(i) }.onFailure { Log.w(TAG, "beside: ${it.message}") }
+        }
+
         private fun started(i: Intent) = i.getLongExtra(EXTRA_STARTED, SystemClock.uptimeMillis())
 
         private fun Rect.box() = Box(left, top, right, bottom)
+
+        /** Which half of the screen the window of [of] fills, or null if it isn't in one. */
+        fun halfOf(of: WindowManager): Side? = halfOf(of.currentWindowMetrics.bounds.box(), of.maximumWindowMetrics.bounds.box())
 
         /** Which half of [screen] a window with [bounds] fills, or null if it isn't one. */
         fun halfOf(bounds: Box, screen: Box): Side? {

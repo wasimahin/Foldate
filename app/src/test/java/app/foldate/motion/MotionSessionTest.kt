@@ -156,6 +156,7 @@ private class Sim(
     var base = 0
     var inner = false
     private val pending = sortedMapOf<Long, Boolean>()
+    private var attached = false
 
     /** Commits One UI logs because of our own requests and releases; only the session sees them. */
     private val own = sortedMapOf<Long, MutableList<HingeSignal>>()
@@ -242,13 +243,17 @@ private class Sim(
                 if (want != inner) {
                     inner = want
                     innerChanges += t to want
-                    session.onInner(want, t)
+                    if (attached) session.onInner(want, t)
                 }
             }
             if (t % frameMs == 0L) {
                 val out = mutableListOf<WakeAction>()
-                frames += t to session.frame(t, out)
+                val frame = session.frame(t, out)
+                frames += t to frame
                 apply(t, out)
+                // Only a window that's up can tell which screen it's on, and a new one says so once it's laid out.
+                if (frame.attached && !attached) session.onInner(inner, t)
+                attached = frame.attached
             }
         }
     }
@@ -643,6 +648,42 @@ class MotionSessionTest {
         sim.run(synthetic(*pts.toTypedArray()), allowed = { false })
         assertTrue(sim.actions.any { it.second == WakeAction.Request })
         assertTrue(sim.frames.none { it.second.attached })
+    }
+
+    /** An opening of about 0.8 s: from sleep One UI goes straight to OPENED, from the cover screen by way of TENT. */
+    private fun opened(asleep: Boolean) = if (asleep) {
+        listOf(0L to HingeSignal.Commit(0, "CLOSED"), 1_000L to HingeSignal.Commit(3, "OPENED"), 1_010L to HingeSignal.Angle(8)) +
+            ramp(30, 173, 1_100, gapMs = 40).map { it.first to HingeSignal.Angle(it.second) }
+    } else {
+        synthetic(*ramp(4, 173, 1_000, gapMs = 40).toTypedArray()) + (1_500L to HingeSignal.Policy(3, "onSensorChanged"))
+    }.sortedBy { it.first }
+
+    @Test
+    fun anOpeningThatStartsLockedPlaysOnceThePhoneUnlocks() {
+        // A fingerprint or a face unlocks it at any moment, also after it's fully open. A PIN takes seconds.
+        val times = (1_000L..3_300L step 50) + (4_000L..10_500L step 500)
+        for (estimated in listOf(true, false)) for (asleep in listOf(true, false)) for (unlock in times) {
+            val sim = Sim().apply { session.estimated = estimated }
+            sim.run(opened(asleep), awake = { !asleep || it > 1_020 }, allowed = { it > unlock }, extraMs = 11_000)
+            val case = "estimated $estimated, asleep $asleep, unlocked at $unlock"
+            val seen = sim.frames.filter { it.second.visible }
+            assertTrue("$case: ${sim.session.reports.map { it.summary() }}", seen.isNotEmpty())
+            assertTrue("$case: not before the unlock", seen.first().first > unlock)
+            assertTrue("$case: soon after it", seen.first().first <= maxOf(unlock, sim.innerChanges.first { it.second }.first) + 60)
+            assertTrue("$case: from covered", seen.first().second.progress < 0.05f)
+            assertFalse("$case: and it finishes", sim.frames.last().second.attached)
+            assertTrue("$case: within 1.5 s", seen.last().first - seen.first().first <= 1_500)
+        }
+    }
+
+    @Test
+    fun unlockingLongAfterOpeningPlaysNothing() {
+        for (asleep in listOf(true, false)) {
+            val sim = Sim()
+            sim.run(opened(asleep), awake = { !asleep || it > 1_020 }, allowed = { it > 13_000 }, extraMs = 14_000)
+            assertTrue(sim.frames.none { it.second.attached })
+            assertFalse("no frames needed any more", sim.session.awaitingUnlock)
+        }
     }
 
     // ── Folding ──────────────────────────────────────────────────────────────
@@ -1523,8 +1564,9 @@ class MotionSessionTest {
             sim.run((open + fold).sortedBy { it.first }, awake = { !asleep || it > 1_000 }, allowed = { it > 2_000 })
             println("unlocked, then folded (asleep $asleep): ${sim.session.reports.map { it.summary() }} ${sim.actions}")
             assertEquals(1, sim.actions.count { it.second == WakeAction.RequestCover })
-            assertTrue(sim.session.reports.first().fold)
-            assertEquals("cleared on the cover screen", sim.session.reports.first().ending)
+            // The unlock set off the opening's animation, and the fold turned it round.
+            assertEquals("back to the cover screen, cleared there", sim.session.reports.first().ending)
+            assertFalse(sim.frames.last().second.attached)
         }
     }
 

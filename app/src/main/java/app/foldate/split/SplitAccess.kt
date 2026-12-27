@@ -184,6 +184,9 @@ class SplitAccess : AccessibilityService() {
      * Reads soon, without letting a stream of events push the read back, then once more after the windows go quiet:
      * apps can rejoin the window list at the end of a transition without another event.
      */
+    /** The app in the other half than [side], if a split is on screen and that half is known. */
+    fun beside(side: Side): String? = scene?.takeUnless { it.single }?.other(side)?.pkg?.takeIf { it != packageName }
+
     private fun schedule(delay: Long) {
         val quiet = quietUntil - SystemClock.uptimeMillis()
         if (!background.hasCallbacks(readNow)) background.postDelayed(readNow, maxOf(delay, quiet))

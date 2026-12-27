@@ -31,6 +31,16 @@ data class AppPair(val first: String, val second: String) {
         else -> null
     }
 
+    /**
+     * Which app goes into this half, and which beside it. [inFirst]: this half is the left or top one. An app that's already
+     * in the other half ([there]) stays in it, even if the pair has it in this one: Android brings an open app forward where
+     * it is, so asking for it here would only put it on top of the other over there.
+     */
+    fun around(inFirst: Boolean, there: String?): Pair<String, String> {
+        val (here, beside) = if (inFirst) first to second else second to first
+        return if (there == here) beside to here else here to beside
+    }
+
     fun encode() = "$first|$second"
 
     companion object {

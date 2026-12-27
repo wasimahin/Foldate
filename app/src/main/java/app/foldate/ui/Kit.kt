@@ -30,14 +30,22 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +53,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -221,6 +233,32 @@ fun LinkRow(title: String, icon: ImageVector? = null, subtitle: String? = null, 
     }
 }
 
+/** A row of a menu: what it's about, what it's set to, and a chevron. [selected]: its page is open beside the menu. */
+@Composable
+fun MenuRow(title: String, icon: ImageVector, value: String, selected: Boolean = false, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val bg by animateColorAsState(if (selected) c.primary.copy(alpha = 0.12f) else Color.Transparent, tween(180), label = "menu")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(bg)
+            .semantics { this.selected = selected }
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        IconTile(icon, c.primary, size = 32.dp)
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = if (selected) c.primary else c.onSurface)
+        Text(
+            value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.End,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Icon(FoldIcons.ChevronRight, null, tint = c.onSurfaceVariant, modifier = Modifier.size(16.dp))
+    }
+}
+
 /** A segmented control: a few options in one rounded track, the chosen one raised. */
 @Composable
 fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
@@ -359,4 +397,41 @@ fun Steps(vararg steps: String) {
             }
         }
     }
+}
+
+/** A pill for something the user saved, with a cross to delete it. */
+@Composable
+fun OwnPill(name: String, selected: Boolean, onDelete: () -> Unit, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Pill(name, selected, onClick = onClick)
+        Box(
+            Modifier.size(32.dp).clip(CircleShape).clickable(onClickLabel = "Delete $name", role = Role.Button, onClick = onDelete),
+            contentAlignment = Alignment.Center,
+        ) { Icon(FoldIcons.Close, "Delete $name", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+/** Asks for a name to save something under. */
+@Composable
+fun NameDialog(title: String, initial: String = "", onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf(initial) }
+    fun save() {
+        if (name.isBlank()) return
+        onSave(name.trim())
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            // The keyboard's own key saves too: a floating keyboard can cover the button.
+            OutlinedTextField(
+                name, { name = it.take(24).replace("\n", "") }, label = { Text("Name") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+            )
+        },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { save() }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

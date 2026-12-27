@@ -53,9 +53,16 @@ no account.
   a hot phone. Off until you turn it on.
 - **Nine animated backgrounds:** Aurora, Silk, Lava lamp, Waves, Night sky, Rain, Snow, Fireflies and Ripples. Set the
   color, the speed and how much is going on.
+- **Music modes.** While the phone plays something, the cover screen moves to it; when it stops, your background and widgets
+  come back. Nine modes: Bars, Dots, Line, Waves, Ridges, Ring, Orb, Edge light and Bloom. Set the shape, the colors, what
+  it listens for, how calm or punchy it is, and what stays on the screen with it.
 - **Seven clocks:** one line, stacked, outline, flip, ring, dial or in words. Pick the font, thickness, size and color,
-  where it sits, and what goes with it: the date in four styles, the battery, your next alarm, a message.
-- **Start from a ready-made design** and change what you like, with a live preview as you go.
+  where it sits, and what goes with it: the date in four styles, the battery, your next alarm, the time in another city,
+  a countdown, a message.
+- **Widgets:** up to four above or below the clock: Foldate's own, or your apps', such as the weather.
+- **Start from a ready-made design** and change what you like, with a live preview as you go. Save your own to switch
+  between.
+- **Easy on the eyes and the battery:** let it dim or go off at night, or go off by itself after a while.
 - **Both screens stay lit while the phone moves**, on phones that allow it. Opening keeps the cover screen on until
   the phone is fully open. Folding brings your app up on the cover screen before the phone shuts, and a small fold
   leaves the inner screen alone. Choose what the cover screen shows meanwhile, and when your app moves.
@@ -78,6 +85,11 @@ no account.
 - **Make Side Home yours:** a grid or a list, icon size, icons in a row, where the search bar goes and what's in the
   dock. Show all your apps, hide some, or show only your picks in your own order. Put your own picture or colour
   behind it, and save layouts to switch between.
+- **Widgets in Side Home:** Foldate's own or any of your apps', above the apps. Resize and reorder them, and choose whether
+  each shows in both halves or just one.
+- **Foldate's own widgets** are made for foldables: the time you spend on each screen, how often you open the phone, the hinge
+  as it moves, and two apps with one tap, beside a clock, calendar, countdown, year, battery and photo. Pick one look for all
+  of them, or change the material, color, lettering and corners yourself.
 
   ![Three customized Side Homes: your picture with only your picks, a simple list, and small icons with your own dock](docs/images/side-home-custom.png)
 
@@ -123,7 +135,7 @@ the step shows **Done**.
 | Keep it running | Android's "Let app always run in background?" prompt | Battery saving can close Foldate, and the animation with it |
 | Show its notification (optional) | Android's notification prompt | Shows the animation is on, with Turn off, and tells you about updates |
 
-Then try it: with the phone unlocked, close it and open it again.
+Then try it: close the phone and open it again. If it's locked, the animation plays as you unlock it.
 
 **2. Make it yours.** Pick an animation and see it play. Liquid glass is on by default; turn it off for a solid
 colour. The **Flow** tab has the rest: a different look for folding, colours, timing, and animations of your own.
@@ -197,6 +209,12 @@ estimate above on Samsung phones. If you installed Shizuku only for Foldate, you
   acts only when you swipe up a bar or tap the tile.
 - **Pictures you choose** for the cover screen or Side Home are copied into Foldate's private storage, never sent
   anywhere, and deleted when you remove them.
+- **Widgets** from your other apps come through Android, which asks you first. Foldate draws them and keeps nothing of
+  what they show.
+- **Music modes** look at what the phone plays, a fiftieth of a second at a time, and keep and send
+  nothing. Android asks for the Microphone permission for that, only if you turn them on. The microphone is never turned on.
+- **Two screens** and **Folds** count how often you open the phone and how long each screen is on. Foldate counts while Fold
+  animation is on, keeps the numbers on your phone only, and clears them when you ask.
 - For Early wake, Foldate runs the phone's screen-state command (`cmd device_state print-state`, `state <id>` and
   `state reset`). It only ever resets a request it made itself, remembers its request so it can clean up after a
   crash, and the phone cancels the request when you close it.
@@ -221,7 +239,9 @@ up and down. Please also report it with your model, since Foldate should get thi
 
 **Does it drain the battery?** For the fold animation, Foldate listens to events Android already sends and draws only
 while the hinge moves. The always-on cover screen does use battery, because it keeps a second screen lit. A black
-background and low brightness use the least, an animated background the most. Or choose **Only while charging**.
+background and low brightness use the least, a background that moves the most. Or choose **Only while charging**, or let it
+go off by itself with **Stay on** and **At night**. A widget that changes all the time, such as a clock with a second
+hand, uses a little more.
 
 **The screen goes dark for a moment when I fold.** Android turns both screens off while it moves your app from one to
 the other, and no app can remove that. Foldate starts the move while your hand is still closing the phone, so it's
@@ -230,9 +250,17 @@ when the move starts, or turn off **Light both screens** to have it as it was be
 
 **I don't see the always-on cover screen.** Turn it on in the **Cover** tab, with **Fold animation** on in **Flow**.
 It shows only while the phone is open and unlocked. It goes off while any app uses a camera, in battery saver, when
-the phone is hot, and, with **Only while charging**, off the charger. If the phone takes the cover screen for something
+the phone is hot, and, with **Only while charging**, off the charger. **Stay on** and **At night** turn it off too, if you
+set them. If the phone takes the cover screen for something
 else, Foldate tries again after a while. If the **Cover** tab says your phone doesn't let apps light both screens, it
 can't work there.
+
+**Why does Android ask about creating widgets?** It asks once for every home screen app that shows widgets. Whoever shows a
+widget gets what's on it: Foldate only draws it, and never saves or sends it.
+
+**Something's wrong. How do I report it?** Open **About > Report a problem** in Foldate. It puts together what helps to
+find the cause, for you to read first, then copy into [a bug report](https://github.com/wasimahin/Foldate/issues/new/choose)
+or share another way.
 
 **Why does Foldate need "Display over other apps"?** The animation is drawn over whatever app you're opening.
 
@@ -242,6 +270,10 @@ halves of a split are, and doesn't let them put a screen beside another app. Fol
 (for Full screen and Swap), draws the bars under a split, and places Side Home the way you would by dragging an
 app from the taskbar. With the bars off and the Side Home tile out of Quick Settings, it receives nothing at all.
 Android shows its standard "full control" warning for every accessibility service.
+
+**Why does Foldate list the Microphone permission?** Only for the cover screen's Music modes, and only if you turn them
+on. Android asks for that permission before an app may look at what the phone itself is playing, and has no separate one
+for it. Foldate never turns the microphone on, and without the permission everything else works.
 
 **What do the other permissions do?** Notifications (optional) show that the animation is on, with a Turn off
 button, and tell you when an update is out. "Run in the background" (optional, from **Keep it running**) stops
@@ -258,7 +290,8 @@ features > Labs > Multi window for all apps**.
 (above), then try again. On the cover screen a pair opens only its first app.
 
 **I don't see the animation.** Check that **Flow > Fold animation** is on and says "On". Android doesn't let
-apps draw over the lock screen, so there's no animation when you open a locked phone onto the lock screen. Check
+apps draw over the lock screen, so when you open a locked phone the animation plays as you unlock it, if that's within
+10 seconds. If it stops after the phone has been idle for longer, tap **Keep it running** in **Flow**, if it's there. Check
 that **Wake the inner screen early** is on: without it, some phones turn the inner screen on only about
 halfway open, so a quick unfold shows a short animation.
 

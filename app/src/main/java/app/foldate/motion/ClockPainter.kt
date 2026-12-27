@@ -17,8 +17,8 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.text.format.DateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -29,8 +29,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * The always-on cover screen's clock and text: the clock, then the date, battery and alarm, then the message, as one
- * block that moves a little each minute ([textNudge]).
+ * The always-on cover screen's clock and text: the clock, then the date, battery and alarm, then a second clock and a
+ * countdown, then the message, as one block that moves a little each minute ([textNudge]).
  */
 class ClockPainter(private val context: Context) {
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
@@ -60,31 +60,23 @@ class ClockPainter(private val context: Context) {
     var moving = false
         private set
 
-    /** [over]: something other than black or the glow is behind it, so it gets a soft shadow. */
-    fun draw(canvas: Canvas, w: Float, h: Float, look: AlwaysLook, now: Calendar, over: Boolean) {
-        moving = false
-        if (!look.hasText) return
-        ink = look.ink ?: Color.WHITE
-        shadow = over
-        val u = min(w, h * 0.63f)
-        // It glides to the new minute's place, so nothing hops.
-        val minute = now.timeInMillis / 60_000
-        val along = ((now.timeInMillis % 60_000) / GLIDE_MS).coerceAtMost(1f)
-        if (along < 1f) moving = true
-        val (fromX, fromY) = textNudge(minute - 1, u)
-        val (toX, toY) = textNudge(minute, u)
-        val eased = along * along * (3 - 2 * along)
-        val dx = fromX + (toX - fromX) * eased
-        val dy = fromY + (toY - fromY) * eased
+    /** Everything measured: the clock, the lines under it and the message, one below the other. */
+    private class Block(
+        val lines: List<String>, val lineSize: Float, val underH: Float, val message: StaticLayout?, val gap: Float,
+        val scale: Float, val clockW: Float, val clockH: Float, val total: Float,
+    )
+
+    private fun block(w: Float, h: Float, look: AlwaysLook, now: Calendar): Block {
+        val u = unit(w, h)
         val room = w * (1f - 2 * MARGIN)
         val small = u * 0.065f * sizeScale(look.textSize, 1.7f)
 
-        val under = under(look, now)
         text.typeface = face(look.font, 500)
         text.textSize = small
+        val lines = wrapped(lines(look, now)) { text.measureText(it) <= room / LEAST_SHRINK }
         // A long date in a large size shrinks to fit.
-        val underSize = small * min(1f, room / max(1f, text.measureText(under)))
-        val underH = if (under.isEmpty()) 0f else underSize
+        val lineSize = small * min(1f, room / max(1f, lines.maxOfOrNull { text.measureText(it) } ?: 0f))
+        val underH = if (lines.isEmpty()) 0f else lineSize + lineSize * LINE_PITCH * (lines.size - 1)
         val message = look.message.trim().takeIf { it.isNotEmpty() }?.let { message(it, look, u, room) }
         val gap = u * 0.07f
         val rest = listOf(underH, message?.height?.toFloat() ?: 0f).filter { it > 0f }.sumOf { (it + gap).toDouble() }.toFloat()
@@ -95,34 +87,60 @@ class ClockPainter(private val context: Context) {
             sizeScale(look.clockSize, 1.7f),
             min(room / max(1f, natural.first), (h * (1f - 2 * EDGE) - rest) / max(1f, natural.second)),
         ).coerceAtLeast(0.2f)
-        val clockW = natural.first * scale
         val clockH = natural.second * scale
+        return Block(lines, lineSize, underH, message, gap, scale, natural.first * scale, clockH, clockH + rest - if (clockH == 0f) gap else 0f)
+    }
 
-        val total = clockH + rest - if (clockH == 0f) gap else 0f
+    private fun unit(w: Float, h: Float) = min(w, h * 0.63f)
+
+    /** How much of [h] the clock and text take up. */
+    fun height(w: Float, h: Float, look: AlwaysLook, now: Calendar): Float = if (look.hasText) block(w, h, look, now).total else 0f
+
+    /**
+     * [over]: something other than black or the glow is behind it, so it gets a soft shadow. [middle] gives where the middle of it
+     * goes when it's in the middle of the screen, from how tall it is.
+     */
+    fun draw(canvas: Canvas, w: Float, h: Float, look: AlwaysLook, now: Calendar, over: Boolean, middle: (Float) -> Float = { h / 2f }) {
+        moving = false
+        if (!look.hasText) return
+        ink = look.ink ?: Color.WHITE
+        shadow = over
+        val u = unit(w, h)
+        // It glides to the new minute's place, so nothing hops.
+        val minute = now.timeInMillis / 60_000
+        val along = ((now.timeInMillis % 60_000) / GLIDE_MS).coerceAtMost(1f)
+        if (along < 1f) moving = true
+        val (fromX, fromY) = textNudge(minute - 1, u)
+        val (toX, toY) = textNudge(minute, u)
+        val eased = along * along * (3 - 2 * along)
+        val dx = fromX + (toX - fromX) * eased
+        val dy = fromY + (toY - fromY) * eased
+
+        val b = block(w, h, look, now)
         var y = when (look.place) {
             TextPlace.TOP -> h * EDGE
-            TextPlace.MIDDLE -> (h - total) / 2f
-            TextPlace.BOTTOM -> h * (1f - EDGE) - total
+            TextPlace.MIDDLE -> middle(b.total) - b.total / 2f
+            TextPlace.BOTTOM -> h * (1f - EDGE) - b.total
         } + dy
         fun left(width: Float) = dx + when (look.side) {
             TextSide.LEFT -> w * MARGIN
             TextSide.CENTER -> (w - width) / 2f
             TextSide.RIGHT -> w * (1f - MARGIN) - width
         }
-        if (clockH > 0f) {
-            drawClock(canvas, look, now, left(clockW), y, clockW, u * scale)
-            y += clockH + gap
+        if (b.clockH > 0f) {
+            drawClock(canvas, look, now, left(b.clockW), y, b.clockW, u * b.scale)
+            y += b.clockH + b.gap
         }
-        if (underH > 0f) {
-            ready(look.font, 500, underSize, 0.85f)
-            canvas.drawText(under, left(text.measureText(under)), y + underH * 0.86f, text)
-            y += underH + gap
+        if (b.underH > 0f) {
+            ready(look.font, 500, b.lineSize, 0.85f)
+            b.lines.forEachIndexed { i, line -> canvas.drawText(line, left(text.measureText(line)), y + b.lineSize * (0.86f + LINE_PITCH * i), text) }
+            y += b.underH + b.gap
         }
-        if (message != null) {
+        if (b.message != null) {
             ready(look.font, 500, messageSize(look, u), 0.92f)
             val save = canvas.save()
-            canvas.translate(left(message.width.toFloat()), y)
-            message.draw(canvas)
+            canvas.translate(left(b.message.width.toFloat()), y)
+            b.message.draw(canvas)
             canvas.restoreToCount(save)
         }
     }
@@ -141,18 +159,44 @@ class ClockPainter(private val context: Context) {
 
     // ── The lines under the clock ─────────────────────────────────────────────
 
-    private fun under(look: AlwaysLook, now: Calendar): String = listOfNotNull(
-        look.date.skeleton?.let { dateText(it, now) },
-        if (look.battery) "${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%" else null,
-        if (look.alarm) alarm(look, now) else null,
-    ).joinToString("  ·  ")
+    /** Kept for as long as they hold: asking Android for the battery and alarm 60 times a second would be a waste. */
+    private var linesKept: List<List<String>> = emptyList()
+    private var linesFor: Any? = null
+
+    private fun lines(look: AlwaysLook, now: Calendar): List<List<String>> {
+        val key = listOf(look, now.timeInMillis / LINES_HOLD_MS, Locale.getDefault())
+        if (key != linesFor) {
+            linesFor = key
+            linesKept = listOf(
+                listOfNotNull(
+                    look.date.skeleton?.let { dateText(it, now) },
+                    if (look.battery) charge() else null,
+                    if (look.alarm) alarm(look, now) else null,
+                ),
+                listOfNotNull(
+                    look.zone?.let { id -> zoneText(Zones.city(id), TimeZone.getTimeZone(id), now, { time(look, it) }, { dateText("EEE", it) }) },
+                    look.countTo?.let { countdownText(look.countName, it, dayOf(now)) },
+                ),
+            )
+        }
+        return linesKept
+    }
+
+    private fun charge(): String {
+        val level = "${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%"
+        if (!battery.isCharging) return level
+        val left = runCatching { battery.computeChargeTimeRemaining() }.getOrDefault(-1L)
+        return "$level, " + chargeText(left)
+    }
 
     private fun alarm(look: AlwaysLook, now: Calendar): String? {
         val at = alarms.nextAlarmClock?.triggerTime ?: return null
         if (at - now.timeInMillis !in 0..DAY_MS) return null
-        val skeleton = if (twentyFour(look)) "Hm" else "hm"
-        return "Alarm " + DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton), Date(at))
+        return "Alarm " + time(look, Calendar.getInstance().apply { timeInMillis = at })
     }
+
+    private fun time(look: AlwaysLook, at: Calendar): String =
+        DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), if (twentyFour(look)) "Hm" else "hm"), at).toString()
 
     private fun messageSize(look: AlwaysLook, u: Float) =
         u * (if (look.clock == ClockFace.NONE) 0.11f else 0.07f) * sizeScale(look.textSize, 1.7f)
@@ -432,8 +476,9 @@ class ClockPainter(private val context: Context) {
 
     companion object {
         /** Kept clear at the sides, and at the top (where the camera is) and bottom, as a share of the screen. */
-        private const val MARGIN = 0.1f
-        private const val EDGE = 0.1f
+        /** The same as the widgets', so that text at one side lines up with them. */
+        private const val MARGIN = AlwaysView.SIDE
+        internal const val EDGE = 0.1f
 
         private const val LINE = 0.33f
         private const val SECONDS = 0.42f
@@ -449,6 +494,12 @@ class ClockPainter(private val context: Context) {
         /** How long the text takes to move to its place for a new minute. */
         private const val GLIDE_MS = 1_000f
         private const val DAY_MS = 24 * 3_600_000L
+
+        /** From one line of small text to the next, and how long what they say is kept. */
+        private const val LINE_PITCH = 1.5f
+        /** Text may get this much smaller before it goes onto another line. */
+        private const val LEAST_SHRINK = 0.72f
+        private const val LINES_HOLD_MS = 10_000L
 
         internal fun dateText(skeleton: String, now: Calendar): String =
             DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton), now).toString()
@@ -480,6 +531,28 @@ internal fun timeInWords(hour: Int, minute: Int): List<String> {
     }
 }
 
+/** Each group on a line of its own, or on several if it doesn't [fit]. */
+internal fun wrapped(groups: List<List<String>>, fit: (String) -> Boolean): List<String> = groups.flatMap { parts ->
+    val lines = ArrayList<String>()
+    for (part in parts) {
+        val joined = lines.lastOrNull()?.let { "$it  ·  $part" }
+        if (joined != null && fit(joined)) lines[lines.lastIndex] = joined else lines += part
+    }
+    lines
+}
+
+/** What charging says about how long it takes: [left] in ms, or -1 when the phone doesn't know. */
+internal fun chargeText(left: Long): String {
+    val minutes = (left + 30_000) / 60_000
+    return when {
+        left < 0 -> "charging"
+        minutes < 1 -> "nearly full"
+        minutes < 60 -> "full in $minutes min"
+        minutes % 60 == 0L -> "full in ${minutes / 60} h"
+        else -> "full in ${minutes / 60} h ${minutes % 60} min"
+    }
+}
+
 /** There's something to draw besides the background. */
 internal val AlwaysLook.hasText: Boolean
-    get() = clock != ClockFace.NONE || date != DateStyle.OFF || battery || alarm || message.isNotBlank()
+    get() = clock != ClockFace.NONE || date != DateStyle.OFF || battery || alarm || message.isNotBlank() || zone != null || countTo != null

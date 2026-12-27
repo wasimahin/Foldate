@@ -348,8 +348,8 @@ private fun AnimationStep(hub: MotionHub) {
     }
     if (on) {
         Hint(
-            "Try it now: with the phone unlocked, close it and open it again. Android doesn't let apps draw over the " +
-                "lock screen, so there's no animation while it's locked.",
+            "Try it now: close your phone and open it again. Android doesn't let apps draw over the lock screen, so if " +
+                "it's locked, the animation plays as you unlock it.",
             Modifier.padding(horizontal = 16.dp),
         )
     }

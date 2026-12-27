@@ -26,7 +26,7 @@ body:
     attributes:
       label: Foldate version
       description: Shown in Foldate > About
-      placeholder: "0.4.0"
+      placeholder: "0.5.0-beta.7"
     validations:
       required: true
   - type: textarea
@@ -46,6 +46,6 @@ body:
   - type: textarea
     id: report
     attributes:
-      label: Report from the app (optional)
-      description: Flow > Hinge probe > Copy report, or the "Recent folds and unfolds" list
+      label: Report from the app (it helps a lot)
+      description: In Foldate, About > Report a problem > Copy. Read it through before you post it, since everyone can see it here.
       render: text

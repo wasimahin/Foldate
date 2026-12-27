@@ -25,6 +25,7 @@ import app.foldate.FoldateApp
 import app.foldate.MainActivity
 import app.foldate.R
 import app.foldate.split.SplitAccess
+import app.foldate.widgets.PlacedWidget
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -76,6 +77,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
     private var lastFrameNanos = 0L
     private val palettes = HashMap<VeilLook, VeilPalette>()
     private var settings = MotionSettings()
+    private var widgets: List<PlacedWidget> = emptyList()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val actions = ArrayList<WakeAction>(4)
     private var shownVisible = false
@@ -88,10 +90,12 @@ class MotionService : Service(), Choreographer.FrameCallback {
                 handler.post { look() }
                 return
             }
-            val awake = intent.action == Intent.ACTION_SCREEN_ON
             handler.post {
                 allow()
-                session.onScreen(awake, now(), actions)
+                // As it is now, not as the message says: "off" can arrive after the phone has been opened again, and
+                // would end that opening.
+                session.onScreen(session.coverAwake, now(), actions)
+                count()
                 perform()
                 kick()
             }
@@ -133,7 +137,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
                     },
                     onTouch = { session.onTouch(now(), actions); perform(); kick() },
                 )
-                cover = CoverScreen(this)
+                cover = (application as FoldateApp).container.let { CoverScreen(this, it.widgetFeed, it.sound) }
                 sense = FoldSense(this, handler).also { s ->
                     session.early.stillFor = { s.motion.stillFor(it) }
                     session.early.closedBy = { s.motion.closed() }
@@ -161,6 +165,15 @@ class MotionService : Service(), Choreographer.FrameCallback {
                     session.early.enabled = s.earlyWake && ::link.isInitialized && link.canSwitchScreens
                     watch?.listen(s.always.on)
                     if (::link.isInitialized) look()
+                }
+            }
+        }
+
+        scope.launch {
+            (application as FoldateApp).container.widgets.cover.collect { w ->
+                handler.post {
+                    widgets = w
+                    if (::link.isInitialized) kick()
                 }
             }
         }
@@ -193,13 +206,17 @@ class MotionService : Service(), Choreographer.FrameCallback {
         // Let go of any request and remove the overlay on the motion thread before the link closes.
         val done = CountDownLatch(1)
         handler.post {
+            // Nothing is counted while this isn't running.
+            (application as FoldateApp).container.folds.now(null, false)
             session.shutdown(now(), actions)
             perform()
             choreographer?.removeFrameCallback(this)
+            handler.removeCallbacks(lateFrame)
+            handler.removeCallbacks(lockLook)
             overlay?.detach()
             cover?.detach()
             sense?.listen(false)
-            watch?.listen(false)
+            watch?.close()
             handler.removeCallbacks(lookAgain)
             handler.removeCallbacks(releaseRotation)
             rotation?.release()
@@ -253,6 +270,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
                     // [StandardLink] only knows whether it can switch screens once it has started.
                     session.early.enabled = settings.earlyWake && link.canSwitchScreens
                     session.start(name)
+                    count()
                     relaxed = false
                     look()
                     Log.i(TAG, "states: $states, now ${name ?: "unknown"}")
@@ -279,6 +297,7 @@ class MotionService : Service(), Choreographer.FrameCallback {
             // All of it can change at any moment (a fold may lock the phone), and a fold starts on an angle line.
             allow()
             session.onLine(line, at, actions)
+            count()
             takePicture()
             perform()
             sense?.listen(session.wantsMotion)
@@ -291,9 +310,23 @@ class MotionService : Service(), Choreographer.FrameCallback {
     private fun allow() {
         val power = getSystemService(PowerManager::class.java)
         session.coverAwake = power.isInteractive
-        session.veilAllowed = !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        checkLock()
         session.bothAllowed = link.canSwitchScreens && coverWorks && !hot && !power.isPowerSaveMode
-        session.alwaysAllowed = watch?.allows(settings.always) ?: false
+        if (session.shut || !session.coverAwake) watch?.fresh()
+        session.alwaysAllowed = watch?.allows(settings.always, showing = session.early.resting) ?: false
+    }
+
+    /** For the widgets that show folds and the time on each screen. */
+    private fun count() = (application as FoldateApp).container.folds.now(session.opened, session.coverAwake)
+
+    private fun checkLock() {
+        session.veilAllowed = !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    }
+
+    /** An opening is waiting for the unlock: Android tells apps about that late, or not at all, so look. */
+    private val lockLook = Runnable {
+        checkLock()
+        kick()
     }
 
     /** Something other than the hinge changed: see whether the always-on cover screen should come on or go off. */
@@ -345,15 +378,28 @@ class MotionService : Service(), Choreographer.FrameCallback {
         if (!framing) {
             framing = true
             lastFrameNanos = 0L
-            choreographer?.postFrameCallback(this)
+            nextFrame()
         }
     }
 
+    private fun nextFrame() {
+        choreographer?.postFrameCallback(this)
+        handler.postDelayed(lateFrame, LATE_FRAME_MS)
+    }
+
+    /**
+     * The phone may hold frames back from an app that has had nothing on screen for a while. The animation's window
+     * only goes up on a frame, so without this it could wait for one that comes too late, or never.
+     */
+    private val lateFrame = Runnable {
+        choreographer?.removeFrameCallback(this)
+        doFrame(System.nanoTime())
+    }
+
     override fun doFrame(frameTimeNanos: Long) {
+        handler.removeCallbacks(lateFrame)
         // The phone can lock as it closes, with no log line to notice it by; overlays can't show then.
-        if (overlay?.attached == true && ++lockCheck % 4 == 0) {
-            session.veilAllowed = !getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        }
+        if (overlay?.attached == true && ++lockCheck % 4 == 0) checkLock()
         val frame = session.frame(frameTimeNanos / 1_000_000, actions)
         perform()
         sense?.listen(session.wantsMotion)
@@ -379,10 +425,17 @@ class MotionService : Service(), Choreographer.FrameCallback {
         lastFrameNanos = if (frame.visible) frameTimeNanos else 0L
 
         val busy = frame.attached || session.early.pending || session.wantsMotion || session.early.wantsRest(now()) || (session.early.active && !session.early.held && !session.coverSteady)
-        if (busy) choreographer?.postFrameCallback(this) else framing = false
+        if (busy) nextFrame() else framing = false
+        handler.removeCallbacks(lockLook)
+        if (session.awaitingUnlock) handler.postDelayed(lockLook, LOCK_LOOK_MS)
         if (relaxed != session.coverSteady) {
             relaxed = session.coverSteady
             link.relax(relaxed)
+        }
+        if (rested != session.early.resting) {
+            rested = session.early.resting
+            // The always-on cover screen just came on: its time ([StayOn]) starts, and nothing else may happen for hours.
+            if (rested) handler.post { look() }
         }
         // The phone took the always-on cover screen away: ask again later.
         val wait = session.early.stayAfter - now()
@@ -416,8 +469,11 @@ class MotionService : Service(), Choreographer.FrameCallback {
             }
             Log.i(TAG, "both screens: drawing on display ${c.displayId}")
         }
-        c.show(settings.cover, frame.coverOpen, frame.coverLight, settings.always, frame.coverRest)
+        c.show(settings.cover, frame.coverOpen, frame.coverLight, settings.always, frame.coverRest, widgets)
     }
+
+    /** The always-on cover screen was on at the last frame. */
+    private var rested = false
 
     /** Which opening or fold the last app picture was asked for. */
     private var pictured = false
@@ -552,6 +608,12 @@ class MotionService : Service(), Choreographer.FrameCallback {
         private const val NOTIFICATION_ID = 7
         private const val ACTION_STOP = "app.foldate.motion.STOP"
         private const val WAITING_FOR_BRIDGE = "Waiting for the bridge on your Mac…"
+
+        /** Longer than the slowest frames seen while the screens switch. */
+        private const val LATE_FRAME_MS = 100L
+
+        /** Soon enough that the animation covers the screen as it unlocks. */
+        private const val LOCK_LOOK_MS = 40L
         private const val UPDATE_CHECK_DELAY_MS = 60_000L
         private const val UPDATE_CHECK_EVERY_MS = 30 * 60_000L
 
