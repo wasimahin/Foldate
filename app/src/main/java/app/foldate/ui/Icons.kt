@@ -248,6 +248,29 @@ object FoldIcons {
         }
     }
 
+    /** Ways to open Side Home: a swipe up from the bar under a half. */
+    val SwipeUp: ImageVector by lazy {
+        line("SwipeUp") {
+            moveTo(12f, 15.5f); lineTo(12f, 4f); moveTo(7.5f, 8.5f); lineTo(12f, 4f); lineTo(16.5f, 8.5f)
+            moveTo(6.5f, 20f); lineTo(17.5f, 20f)
+        }
+    }
+
+    /** Apps: a grid of them. */
+    val Apps: ImageVector by lazy {
+        line("Apps") {
+            roundRect(4f, 4f, 10f, 10f, 1.8f); roundRect(14f, 4f, 20f, 10f, 1.8f)
+            roundRect(4f, 14f, 10f, 20f, 1.8f); roundRect(14f, 14f, 20f, 20f, 1.8f)
+        }
+    }
+
+    /** Speed: a bolt. */
+    val Bolt: ImageVector by lazy {
+        line("Bolt") {
+            moveTo(13f, 3.5f); lineTo(5.5f, 13.5f); lineTo(11.5f, 13.5f); lineTo(11f, 20.5f); lineTo(18.5f, 10.5f); lineTo(12.5f, 10.5f); close()
+        }
+    }
+
     /** Designs: a star of light. */
     val Spark: ImageVector by lazy {
         line("Spark") {

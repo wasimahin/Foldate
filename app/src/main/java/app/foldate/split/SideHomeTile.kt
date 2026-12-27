@@ -44,7 +44,7 @@ class SideHomeTile : TileService() {
         if (isLocked) return unlockAndRun { onClick() }
         val access = SplitAccess.running()
         when {
-            access == null -> collapseInto(MainActivity.splitSetup(this))
+            access == null -> collapseInto(MainActivity.sideHomeSetup(this))
             access.scene == null -> collapseInto(PairLauncher.intent(this, PairLauncher.DUO))
             else -> access.besideCurrent()
         }

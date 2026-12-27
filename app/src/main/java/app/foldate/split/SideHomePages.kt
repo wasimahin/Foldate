@@ -3,7 +3,6 @@
 
 package app.foldate.split
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,15 +10,14 @@ import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,17 +31,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -81,8 +74,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -94,13 +85,11 @@ import app.foldate.AppContainer
 import app.foldate.motion.Amount
 import app.foldate.motion.CoverColor
 import app.foldate.ui.ChoiceBlock
-import app.foldate.ui.FoldIcons
 import app.foldate.ui.Hint
 import app.foldate.ui.IconCache
 import app.foldate.ui.LinkRow
 import app.foldate.ui.NameDialog
 import app.foldate.ui.OwnPill
-import app.foldate.ui.PageColumn
 import app.foldate.ui.Pill
 import app.foldate.ui.PictureBox
 import app.foldate.ui.RowDivider
@@ -118,72 +107,14 @@ import kotlinx.coroutines.withContext
 /** Which list of apps is being chosen. */
 private enum class Choosing(val title: String) { PICKED("Apps in Side Home"), HIDDEN("Hide apps"), DOCK("Apps in the dock") }
 
-/** Customize Side Home: a live picture of it, and everything that can be changed. Changes apply at once. */
+/** Side Home itself, at the size it has in one half of the Fold 8, drawn [high]. Touching it does nothing. */
 @Composable
-internal fun SideHomeEditor(container: AppContainer, onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
-    val sideHome = container.sideHome
-    val launchables = container.launchables
-    val icons = container.iconCache
-    val layout by sideHome.layout.collectAsStateWithLifecycle()
-    val apps = launchables.current()
-    var choosing by rememberSaveable { mutableStateOf<Choosing?>(null) }
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        // The half of the inner screen it will really have, as wide as it's tall enough to be read.
-        if (maxWidth >= 620.dp) {
-            Row(Modifier.fillMaxSize()) {
-                Column(Modifier.width(300.dp).fillMaxHeight().padding(start = 24.dp, top = 8.dp, bottom = 24.dp)) {
-                    EditorHeader(onClose)
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Preview(layout, container) }
-                }
-                PageColumn(Modifier.weight(1f), padding = PaddingValues(start = 20.dp, end = 24.dp, top = 20.dp, bottom = 32.dp)) {
-                    Controls(container, layout, apps) { choosing = it }
-                }
-            }
-        } else {
-            PageColumn {
-                EditorHeader(onClose)
-                Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) { Preview(layout, container) }
-                Controls(container, layout, apps) { choosing = it }
-            }
-        }
-    }
-
-    choosing?.let { what ->
-        val chosen = when (what) {
-            Choosing.PICKED -> layout.picked
-            Choosing.HIDDEN -> layout.hidden
-            Choosing.DOCK -> layout.dockApps
-        }
-        AppsPicker(what.title, apps, chosen, icons, max = if (what == Choosing.DOCK) SideLayout.MAX_DOCK else Int.MAX_VALUE, onDismiss = { choosing = null }) { next ->
-            val now = sideHome.layout.value
-            sideHome.setLayout(
-                when (what) {
-                    Choosing.PICKED -> now.copy(picked = next)
-                    Choosing.HIDDEN -> now.copy(hidden = next)
-                    Choosing.DOCK -> now.copy(dockApps = next)
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun EditorHeader(onClose: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-        IconButton(onClick = onClose) { Icon(FoldIcons.Back, "Back") }
-        Text("Side Home", style = MaterialTheme.typography.headlineMedium)
-    }
-}
-
-/** Side Home itself, at the size it has in one half of the Fold 8, drawn smaller. Touching it does nothing. */
-@Composable
-private fun Preview(layout: SideLayout, container: AppContainer) {
+internal fun SideHomePreview(container: AppContainer, high: Dp) {
+    val layout by container.sideHome.layout.collectAsStateWithLifecycle()
     val widgets by container.widgets.side.collectAsStateWithLifecycle()
     val held = remember { HeldWidgets() }
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val scale = minOf(maxWidth / HALF_W, maxHeight / HALF_H)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val scale = high / HALF_H
         Box(
             Modifier
                 .size(HALF_W * scale, HALF_H * scale)
@@ -216,21 +147,12 @@ private fun Preview(layout: SideLayout, container: AppContainer) {
     }
 }
 
+/** Side Home's layouts to start from, and how it's arranged. */
 @Composable
-private fun Controls(container: AppContainer, layout: SideLayout, apps: List<Launchable>?, onChoose: (Choosing) -> Unit) {
-    val sideHome = container.sideHome
-    val history = container.sideHistory
-    val icons = container.iconCache
+internal fun ColumnScope.SideLayoutPage(sideHome: SideHomeSettings) {
+    val layout by sideHome.layout.collectAsStateWithLifecycle()
     fun change(next: SideLayout) = sideHome.setLayout(next)
     Layouts(sideHome, layout)
-
-    val widgets by container.widgets.side.collectAsStateWithLifecycle()
-    WidgetSection(
-        container, widgets, WidgetPlace.SIDE_HOME,
-        footer = "They sit above the apps, whichever layout you use. In Side Home, touch and hold a widget or an empty spot to move, " +
-            "resize or remove them, or to choose which half they're in.",
-    ) { container.widgets.setSide(it) }
-
     Section(title = "Arrangement") {
         ChoiceBlock("Apps as", SideArrange.entries, layout.arrange, { it.label }) { change(layout.copy(arrange = it)) }
         RowDivider()
@@ -244,11 +166,22 @@ private fun Controls(container: AppContainer, layout: SideLayout, apps: List<Lau
         RowDivider()
         ChoiceBlock("Search bar", SidePlace.entries, layout.search, { it.label }) { change(layout.copy(search = it)) }
     }
+}
 
-    Section(title = "Apps") {
+/** Which apps are in Side Home and its dock. */
+@Composable
+internal fun SideAppsPage(container: AppContainer) {
+    val sideHome = container.sideHome
+    val history = container.sideHistory
+    val icons = container.iconCache
+    val layout by sideHome.layout.collectAsStateWithLifecycle()
+    val apps = container.launchables.current()
+    var choosing by rememberSaveable { mutableStateOf<Choosing?>(null) }
+    fun change(next: SideLayout) = sideHome.setLayout(next)
+    Section {
         ChoiceBlock("Show", SideShow.entries, layout.show, { it.label }) { change(layout.copy(show = it)) }
         if (layout.show == SideShow.MINE) {
-            Chosen(layout.picked, apps, icons, "Choose apps", { onChoose(Choosing.PICKED) }) { change(sideHome.layout.value.copy(picked = it)) }
+            Chosen(layout.picked, apps, icons, "Choose apps", { choosing = Choosing.PICKED }) { change(sideHome.layout.value.copy(picked = it)) }
         } else {
             RowDivider()
             LinkRow(
@@ -258,7 +191,7 @@ private fun Controls(container: AppContainer, layout: SideLayout, apps: List<Lau
                     1 -> "1 app hidden. Searching still finds it."
                     else -> "$n apps hidden. Searching still finds them."
                 },
-            ) { onChoose(Choosing.HIDDEN) }
+            ) { choosing = Choosing.HIDDEN }
         }
         RowDivider()
         ChoiceBlock(
@@ -266,7 +199,7 @@ private fun Controls(container: AppContainer, layout: SideLayout, apps: List<Lau
             subtitle = "The row at the bottom. Suggestions are apps you've opened beside the other one before.",
         ) { change(layout.copy(dock = it)) }
         if (layout.dock == SideDock.MINE) {
-            Chosen(layout.dockApps, apps, icons, "Choose up to ${SideLayout.MAX_DOCK}", { onChoose(Choosing.DOCK) }) {
+            Chosen(layout.dockApps, apps, icons, "Choose up to ${SideLayout.MAX_DOCK}", { choosing = Choosing.DOCK }) {
                 change(sideHome.layout.value.copy(dockApps = it))
             }
         }
@@ -284,7 +217,34 @@ private fun Controls(container: AppContainer, layout: SideLayout, apps: List<Lau
         }
     }
 
-    Background(sideHome, layout)
+    choosing?.let { what ->
+        val chosen = when (what) {
+            Choosing.PICKED -> layout.picked
+            Choosing.HIDDEN -> layout.hidden
+            Choosing.DOCK -> layout.dockApps
+        }
+        AppsPicker(what.title, apps, chosen, icons, max = if (what == Choosing.DOCK) SideLayout.MAX_DOCK else Int.MAX_VALUE, onDismiss = { choosing = null }) { next ->
+            val now = sideHome.layout.value
+            sideHome.setLayout(
+                when (what) {
+                    Choosing.PICKED -> now.copy(picked = next)
+                    Choosing.HIDDEN -> now.copy(hidden = next)
+                    Choosing.DOCK -> now.copy(dockApps = next)
+                },
+            )
+        }
+    }
+}
+
+/** The widgets above Side Home's apps. */
+@Composable
+internal fun SideWidgetsPage(container: AppContainer) {
+    val widgets by container.widgets.side.collectAsStateWithLifecycle()
+    WidgetSection(
+        container, widgets, WidgetPlace.SIDE_HOME, title = null,
+        footer = "They sit above the apps, whichever layout you use. In Side Home, touch and hold a widget or an empty spot to move, " +
+            "resize or remove them, or to choose which half they're in.",
+    ) { container.widgets.setSide(it) }
 }
 
 /** Places to start from, and the user's own. */
@@ -292,7 +252,7 @@ private fun Controls(container: AppContainer, layout: SideLayout, apps: List<Lau
 private fun Layouts(sideHome: SideHomeSettings, layout: SideLayout) {
     val saved by sideHome.saved.collectAsStateWithLifecycle()
     var naming by rememberSaveable { mutableStateOf(false) }
-    Section(title = "Layouts", footer = "Foldate's layouts change the arrangement. Yours bring back the apps and the background too. Widgets stay as they are.") {
+    Section(title = "Start from", footer = "Foldate's layouts change the arrangement. Yours bring back the apps and the background too. Widgets stay as they are.") {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SideLayout.PRESETS.forEach { p ->
@@ -310,8 +270,10 @@ private fun Layouts(sideHome: SideHomeSettings, layout: SideLayout) {
     if (naming) NameDialog("Save this layout", layout.name, onDismiss = { naming = false }) { sideHome.saveAs(it) }
 }
 
+/** What's behind Side Home's apps. */
 @Composable
-private fun Background(sideHome: SideHomeSettings, layout: SideLayout) {
+internal fun SideBackgroundPage(sideHome: SideHomeSettings) {
+    val layout by sideHome.layout.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val box = remember { PictureBox(context, SideHomeSettings.PICTURES) }
@@ -330,7 +292,7 @@ private fun Background(sideHome: SideHomeSettings, layout: SideLayout) {
     LaunchedEffect(layout.picture, saved, adding) {
         if (!adding) withContext(Dispatchers.IO) { box.keepOnly(sideHome.picturesInUse()) }
     }
-    Section(title = "Background") {
+    Section {
         ChoiceBlock("Behind the apps", SideBack.entries, layout.back, { it.label }) { change(layout.copy(back = it)) }
         if (layout.back == SideBack.COLORS) {
             CoverColor(layout.color) { change(layout.copy(color = it)) }

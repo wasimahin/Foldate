@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.PowerManager
-import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,9 +31,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -45,7 +44,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,7 +58,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -68,14 +65,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -117,12 +111,9 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.foldate.BuildConfig
 import app.foldate.ui.ChoiceBlock
 import app.foldate.ui.FoldIcons
 import app.foldate.ui.Hint
-import app.foldate.ui.PageColumn
-import app.foldate.ui.PageHeader
 import app.foldate.ui.Pills
 import app.foldate.ui.RowDivider
 import app.foldate.ui.Section
@@ -137,148 +128,25 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.flow.first
 
-/** The Flow tab: the animation that covers every fold and unfold. */
-@Composable
-fun FlowTab(hub: MotionHub, wide: Boolean) {
-    MotionScreen(hub, wide) { PageHeader("Flow", "The animation that covers every fold and unfold") }
-}
-
-/** The animation's page. On the inner screen the preview stays on the left while the settings scroll on the right. */
-@Composable
-fun MotionScreen(hub: MotionHub, wide: Boolean, header: @Composable () -> Unit) {
-    val settings by hub.settings.settings.collectAsStateWithLifecycle()
-    val update: ((MotionSettings) -> MotionSettings) -> Unit = { hub.settings.update(it) }
-    OnThisPhone(hub) {
-        MotionPages(hub, wide, settings, update, header)
-    }
-}
-
 /** Previews inside are drawn in the shape of this phone's inner screen. */
 @Composable
-private fun OnThisPhone(hub: MotionHub, content: @Composable () -> Unit) {
+internal fun OnThisPhone(hub: MotionHub, content: @Composable () -> Unit) {
     val screen by hub.crease.screen.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalInnerScreen provides screen, content = content)
 }
 
-@Composable
-private fun MotionPages(
-    hub: MotionHub,
-    wide: Boolean,
-    settings: MotionSettings,
-    update: ((MotionSettings) -> MotionSettings) -> Unit,
-    header: @Composable () -> Unit,
-) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (wide && maxWidth >= 700.dp) {
-            Row(Modifier.fillMaxSize()) {
-                PageColumn(Modifier.weight(0.47f), padding = PaddingValues(start = 24.dp, end = 10.dp, top = 8.dp, bottom = 32.dp)) {
-                    header()
-                    LiveCard(hub, settings)
-                    PreviewCard(settings)
-                    SpeedSection(hub, settings)
-                    if (BuildConfig.DEBUG) ActivitySection(hub)
-                }
-                PageColumn(Modifier.weight(0.53f), padding = PaddingValues(start = 10.dp, end = 24.dp, top = 20.dp, bottom = 32.dp)) {
-                    StyleSections(settings, update)
-                }
-            }
-        } else {
-            PageColumn {
-                header()
-                LiveCard(hub, settings)
-                PreviewCard(settings)
-                StyleSections(settings, update)
-                SpeedSection(hub, settings)
-                if (BuildConfig.DEBUG) ActivitySection(hub)
-            }
-        }
-    }
-}
-
-// ── Preview ─────────────────────────────────────────────────────────────────
-
-@Composable
-private fun PreviewCard(settings: MotionSettings) {
-    val rig = remember { PreviewRig(settings) }
-    val slider = rememberSliderState(0f, 0, 0f..180f)
-    var playing by remember { mutableStateOf(false) }
-
-    LaunchedEffect(settings) { rig.update(settings) }
-    LaunchedEffect(rig) {
-        while (true) {
-            withFrameMillis {
-                rig.tick(it)
-                if (playing) slider.value = rig.shownAngle
-            }
-            if (!rig.busy) {
-                playing = false
-                // Nothing moving: sleep until the slider moves or a recording starts.
-                val seen = rig.wake
-                snapshotFlow { rig.wake }.first { it != seen }
-            }
-        }
-    }
-
-    Section(footer = "Plays real folds and unfolds recorded on a phone. Drag the slider to move the hinge yourself.") {
-        Box(Modifier.fillMaxWidth().padding(10.dp), contentAlignment = Alignment.Center) { PreviewScreen(rig) }
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HingeDiagram(rig.shownAngle, Modifier.size(40.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "${rig.shownAngle.roundToInt()}°  ·  ${phaseText(rig.phase, rig.motion, rig.inner)}",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Hint(rig.caption)
-                }
-            }
-            Slider(
-                state = slider,
-                onValueChange = {
-                    playing = false
-                    slider.value = it
-                    rig.setHand(it, SystemClock.uptimeMillis())
-                },
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = {
-                        playing = true
-                        rig.playUnfold(SystemClock.uptimeMillis())
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { PlayLabel("Unfold") }
-                FilledTonalButton(
-                    onClick = {
-                        playing = true
-                        rig.playFold(SystemClock.uptimeMillis())
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { PlayLabel("Fold") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlayLabel(text: String) {
-    Icon(FoldIcons.Play, null, Modifier.size(16.dp))
-    Spacer(Modifier.width(8.dp))
-    Text(text, maxLines = 1)
-}
-
 /** The inner screen (wide), or the cover screen standing in the middle of it when the phone is closed. */
 @Composable
-private fun PreviewScreen(rig: PreviewRig, modifier: Modifier = Modifier) {
+internal fun PreviewScreen(rig: PreviewRig, high: Dp) {
     val context = LocalContext.current
     val look = PreviewFreeze.look ?: rig.look
     val palette = remember(look) { look.palette(context) }
     val screen = LocalInnerScreen.current
     Box(
-        modifier
-            .widthIn(max = screen.previewWidth(460.dp))
-            .fillMaxWidth()
-            .aspectRatio(screen.aspect)
+        Modifier
+            .size(high * screen.aspect, high)
+            .border(2.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            .padding(2.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(Color.Black),
     ) {
@@ -402,7 +270,7 @@ private class RegionShape(private val regions: List<BlurRegion>) : Shape {
 
 /** The animation on its own, playing over and over: for trying out a custom animation as it's built. */
 @Composable
-private fun LoopPreview(look: VeilLook, modifier: Modifier = Modifier) {
+internal fun LoopPreview(look: VeilLook, high: Dp) {
     val context = LocalContext.current
     val palette = remember(look.color, look.edge) { look.palette(context) }
     val t by rememberInfiniteTransition(label = "loop").animateFloat(
@@ -417,10 +285,10 @@ private fun LoopPreview(look: VeilLook, modifier: Modifier = Modifier) {
     val speed = if (x in 0.001f..0.999f) 6f * x * (1f - x) / (0.5f * LOOP_MS / 1000f) else 0f
     val screen = LocalInnerScreen.current
     Box(
-        modifier
-            .widthIn(max = screen.previewWidth(360.dp))
-            .fillMaxWidth()
-            .aspectRatio(screen.aspect)
+        Modifier
+            .size(high * screen.aspect, high)
+            .border(2.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+            .padding(2.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(Color.Black),
     ) {
@@ -428,16 +296,9 @@ private fun LoopPreview(look: VeilLook, modifier: Modifier = Modifier) {
     }
 }
 
-private fun phaseText(phase: VeilPhase, motion: Motion, inner: Boolean) = when (phase) {
-    VeilPhase.IDLE, VeilPhase.DONE -> if (inner) "Open" else "Closed"
-    VeilPhase.WAITING -> "Opening: asking for the inner screen"
-    VeilPhase.FOLLOWING -> if (motion == Motion.OPENING) "Following your hand" else "Folding with your hand"
-    VeilPhase.CLEARING -> if (inner) "Clearing" else "Clearing on the cover screen"
-}
-
 /** Side view of the phone: the lower half flat, the upper half at the hinge angle. */
 @Composable
-private fun HingeDiagram(angle: Float, modifier: Modifier = Modifier) {
+internal fun HingeDiagram(angle: Float, modifier: Modifier = Modifier) {
     val fixed = MaterialTheme.colorScheme.outline
     val moving = MaterialTheme.colorScheme.primary
     Canvas(modifier) {
@@ -516,67 +377,74 @@ private fun MockTile(bg: Color, ink: Color, modifier: Modifier) {
 
 // ── Style ───────────────────────────────────────────────────────────────────
 
-@Composable
-private fun StyleSections(settings: MotionSettings, update: ((MotionSettings) -> MotionSettings) -> Unit) {
-    var editing by rememberSaveable { mutableIntStateOf(0) }
-    val saveCustom: (CustomAnimation) -> Unit = { c ->
-        update { s ->
-            val list = if (s.customs.any { it.id == c.id }) s.customs.map { if (it.id == c.id) c else it } else s.customs + c
-            fun fix(l: VeilLook) = if (l.custom?.id == c.id) l.copy(custom = c) else l
-            s.copy(customs = list, unfold = fix(s.unfold), fold = fix(s.fold))
-        }
-    }
-    val deleteCustom: (String) -> Unit = { id ->
-        update { s ->
-            fun fix(l: VeilLook) = if (l.custom?.id == id) l.copy(custom = null) else l
-            s.copy(customs = s.customs.filterNot { it.id == id }, unfold = fix(s.unfold), fold = fix(s.fold))
-        }
-    }
-    val unfolding = editing == 0
-    val look = if (unfolding) settings.unfold else settings.fold
-    val setLook: (VeilLook) -> Unit = { l -> update { if (unfolding) it.copy(unfold = l) else it.copy(fold = l) } }
-    val ownLook = unfolding || (settings.foldOn && !settings.foldSame)
+/** [saved], new or in place of the one it was; the looks that use it get the new one too. */
+internal fun MotionSettings.withCustom(saved: CustomAnimation): MotionSettings {
+    val list = if (customs.any { it.id == saved.id }) customs.map { if (it.id == saved.id) saved else it } else customs + saved
+    fun fix(l: VeilLook) = if (l.custom?.id == saved.id) l.copy(custom = saved) else l
+    return copy(customs = list, unfold = fix(unfold), fold = fix(fold))
+}
 
+/** Without the custom animation [id]; the looks that used it go back to their style. */
+internal fun MotionSettings.withoutCustom(id: String): MotionSettings {
+    fun fix(l: VeilLook) = if (l.custom?.id == id) l.copy(custom = null) else l
+    return copy(customs = customs.filterNot { it.id == id }, unfold = fix(unfold), fold = fix(fold))
+}
+
+/** Folding: whether it's animated, and with what. */
+@Composable
+internal fun ColumnScope.FoldingPage(settings: MotionSettings, update: ((MotionSettings) -> MotionSettings) -> Unit, onEdit: (CustomAnimation) -> Unit) {
     Section(
-        title = "Animation",
-        footer = if (!unfolding && settings.foldOn) {
+        footer = if (settings.foldOn) {
             "Stop part-way, as for Flex mode, and the animation clears after the rest time while the inner screen stays on."
         } else {
             null
         },
     ) {
-        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
-            Segmented(listOf(0, 1), editing, { if (it == 0) "Unfolding" else "Folding" }) { editing = it }
+        SwitchRow("Animate folding", settings.foldOn) { on -> update { it.copy(foldOn = on) } }
+        if (settings.foldOn) {
+            RowDivider()
+            SwitchRow("Same look as unfolding", settings.foldSame) { on -> update { it.copy(foldSame = on) } }
         }
-        if (!unfolding) {
-            SwitchRow("Animate folding", settings.foldOn) { on -> update { it.copy(foldOn = on) } }
-            if (settings.foldOn) {
-                RowDivider()
-                SwitchRow("Same look as unfolding", settings.foldSame) { on -> update { it.copy(foldSame = on) } }
-            }
-        }
-        if (ownLook) LookEditor(look, settings.customs, saveCustom, deleteCustom, setLook)
     }
-    if (ownLook) MaterialSection(look, setLook)
-    TimingSection(settings, update)
+    if (settings.foldsItsOwnWay) LookSection(settings.fold, settings, update, onEdit) { l -> update { it.copy(fold = l) } }
+}
+
+/** Folding is animated, and looks different from unfolding. */
+internal val MotionSettings.foldsItsOwnWay get() = foldOn && !foldSame
+
+/** What the animation is made of; for [folding] too, once that has a look of its own. */
+@Composable
+internal fun ColumnScope.MaterialPage(
+    settings: MotionSettings,
+    folding: Boolean,
+    onFolding: (Boolean) -> Unit,
+    update: ((MotionSettings) -> MotionSettings) -> Unit,
+) {
+    if (settings.foldsItsOwnWay) Segmented(listOf(false, true), folding, { if (it) "Folding" else "Unfolding" }, onPick = onFolding)
+    if (folding && settings.foldsItsOwnWay) {
+        MaterialSection(settings.fold) { l -> update { it.copy(fold = l) } }
+    } else {
+        MaterialSection(settings.unfold) { l -> update { it.copy(unfold = l) } }
+    }
 }
 
 /** Which animation: tiles showing each one, the chosen one's description, and its options. */
 @Composable
-private fun LookEditor(
+internal fun LookSection(
     look: VeilLook,
-    customs: List<CustomAnimation>,
-    onSaveCustom: (CustomAnimation) -> Unit,
-    onDeleteCustom: (String) -> Unit,
+    settings: MotionSettings,
+    update: ((MotionSettings) -> MotionSettings) -> Unit,
+    onEdit: (CustomAnimation) -> Unit,
     onChange: (VeilLook) -> Unit,
-) {
-    var draft by remember { mutableStateOf<CustomAnimation?>(null) }
+) = Section {
+    val customs = settings.customs
+    Spacer(Modifier.height(12.dp))
     StyleGrid(
         look,
         customs,
         onPick = onChange,
         onNew = if (customs.size < MAX_CUSTOMS) {
-            { draft = CustomAnimation(newCustomId(), "My animation ${customs.size + 1}") }
+            { onEdit(CustomAnimation(newCustomId(), "My animation ${customs.size + 1}")) }
         } else {
             null
         },
@@ -597,28 +465,15 @@ private fun LookEditor(
                 },
             )
         }
-        if (custom != null && draft == null) {
+        if (custom != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { draft = custom }) {
+                FilledTonalButton(onClick = { onEdit(custom) }) {
                     Icon(FoldIcons.Edit, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Edit")
                 }
-                TextButton(onClick = { onDeleteCustom(custom.id) }) { Text("Delete") }
+                TextButton(onClick = { update { it.withoutCustom(custom.id) } }) { Text("Delete") }
             }
-        }
-        draft?.let { d ->
-            CustomEditor(
-                start = d,
-                isNew = customs.none { it.id == d.id },
-                look = look,
-                onSave = { saved ->
-                    onSaveCustom(saved)
-                    onChange(look.copy(custom = saved))
-                    draft = null
-                },
-                onCancel = { draft = null },
-            )
         }
     }
 }
@@ -752,10 +607,10 @@ private fun TileBackdrop() {
 
 /** What the animation is made of: liquid glass and how frosted it is, its tint, and its edge. */
 @Composable
-private fun MaterialSection(look: VeilLook, onChange: (VeilLook) -> Unit) {
+private fun MaterialSection(look: VeilLook, title: String? = null, onChange: (VeilLook) -> Unit) {
     val context = LocalContext.current
     val blurWorks = rememberWindowBlur()
-    Section(title = "Material") {
+    Section(title = title) {
         SwitchRow(
             "Liquid glass",
             look.glass,
@@ -900,8 +755,8 @@ internal fun Swatch(label: String, color: Color?, selected: Boolean, kind: Swatc
 }
 
 @Composable
-private fun TimingSection(settings: MotionSettings, update: ((MotionSettings) -> MotionSettings) -> Unit) {
-    Section(title = "Timing") {
+internal fun TimingSection(settings: MotionSettings, update: ((MotionSettings) -> MotionSettings) -> Unit) {
+    Section {
         ChoiceBlock("Feel", MotionFeel.entries, settings.feel, { it.label }, subtitle = "How closely the animation follows your hand") { v ->
             update { it.copy(feel = v) }
         }
@@ -932,37 +787,21 @@ private fun TimingSection(settings: MotionSettings, update: ((MotionSettings) ->
     }
 }
 
-/** Builds a custom animation, playing it as it changes. */
+/** Builds a custom animation. The preview above plays it as it changes. */
 @Composable
-private fun CustomEditor(
-    start: CustomAnimation,
-    isNew: Boolean,
-    look: VeilLook,
-    onSave: (CustomAnimation) -> Unit,
-    onCancel: () -> Unit,
-) {
-    var c by remember(start.id) { mutableStateOf(start) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(if (isNew) "Make your own animation" else "Edit ${start.name}", style = MaterialTheme.typography.titleMedium)
-        LoopPreview(look.copy(custom = c), Modifier.align(Alignment.CenterHorizontally))
+internal fun CustomEditor(c: CustomAnimation, onChange: (CustomAnimation) -> Unit, onSave: (CustomAnimation) -> Unit, onCancel: () -> Unit) = Section {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = c.name,
-            onValueChange = { c = c.copy(name = it.take(MAX_NAME)) },
+            onValueChange = { onChange(c.copy(name = it.take(MAX_NAME))) },
             label = { Text("Name") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        EditorChoice("Shape", RevealShape.entries, c.shape, { it.label }) { c = c.copy(shape = it) }
+        EditorChoice("Shape", RevealShape.entries, c.shape, { it.label }) { onChange(c.copy(shape = it)) }
         Hint(c.shape.blurb)
-        if (c.shape.hasAxis) EditorChoice("Direction", RevealAxis.entries, c.axis, { it.label }) { c = c.copy(axis = it) }
-        if (c.shape.hasFrom) EditorChoice("Starts", RevealFrom.entries, c.from, { it.label }) { c = c.copy(from = it) }
+        if (c.shape.hasAxis) EditorChoice("Direction", RevealAxis.entries, c.axis, { it.label }) { onChange(c.copy(axis = it)) }
+        if (c.shape.hasFrom) EditorChoice("Starts", RevealFrom.entries, c.from, { it.label }) { onChange(c.copy(from = it)) }
         if (c.shape.hasAngle) {
             Text(
                 "Angle: " + if (c.angle == 0) "straight" else "${abs(c.angle)}° ${if (c.angle > 0) "right" else "left"}",
@@ -970,7 +809,7 @@ private fun CustomEditor(
             )
             Slider(
                 value = c.angle.toFloat(),
-                onValueChange = { c = c.copy(angle = (it / ANGLE_STEP).roundToInt() * ANGLE_STEP) },
+                onValueChange = { onChange(c.copy(angle = (it / ANGLE_STEP).roundToInt() * ANGLE_STEP)) },
                 valueRange = -CustomAnimation.MAX_ANGLE.toFloat()..CustomAnimation.MAX_ANGLE.toFloat(),
                 steps = 2 * CustomAnimation.MAX_ANGLE / ANGLE_STEP - 1,
                 modifier = Modifier.semantics { contentDescription = "Angle" },
@@ -980,7 +819,7 @@ private fun CustomEditor(
             Text("Slats: ${c.count}", style = MaterialTheme.typography.labelLarge)
             Slider(
                 value = c.count.toFloat(),
-                onValueChange = { c = c.copy(count = it.roundToInt()) },
+                onValueChange = { onChange(c.copy(count = it.roundToInt())) },
                 valueRange = CustomAnimation.MIN_SLATS.toFloat()..CustomAnimation.MAX_SLATS.toFloat(),
                 steps = CustomAnimation.MAX_SLATS - CustomAnimation.MIN_SLATS - 1,
             )
@@ -988,10 +827,10 @@ private fun CustomEditor(
         if (c.shape.canSoften) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Soft edges", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Switch(checked = c.soft, onCheckedChange = { on -> c = c.copy(soft = on) })
+                Switch(checked = c.soft, onCheckedChange = { on -> onChange(c.copy(soft = on)) })
             }
         }
-        EditorChoice("Pace", RevealPace.entries, c.pace, { it.label }) { c = c.copy(pace = it) }
+        EditorChoice("Pace", RevealPace.entries, c.pace, { it.label }) { onChange(c.copy(pace = it)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onSave(c.copy(name = c.name.trim().ifBlank { "My animation" })) }) { Text("Save") }
             TextButton(onClick = onCancel) { Text("Cancel") }
@@ -1089,9 +928,9 @@ private fun GradientBar(label: String, fraction: Float, brush: Brush, thumb: Col
 
 // ── Live ────────────────────────────────────────────────────────────────────
 
-/** The hero: whether the animation is on, and anything it needs before it can be. */
+/** The hero: whether the animation is on, and anything it needs before it can be. [picture]: it plays in the card too, this tall. */
 @Composable
-private fun LiveCard(hub: MotionHub, settings: MotionSettings) {
+internal fun LiveCard(hub: MotionHub, settings: MotionSettings, picture: Dp?) {
     val context = LocalContext.current
     val status by hub.status.collectAsStateWithLifecycle()
     var canOverlay by remember { mutableStateOf(hub.canDrawOverlays()) }
@@ -1134,6 +973,9 @@ private fun LiveCard(hub: MotionHub, settings: MotionSettings) {
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        if (picture != null) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoopPreview(settings.unfold, minOf(picture, 170.dp)) }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Fold animation", style = MaterialTheme.typography.titleLarge, color = ink)
@@ -1182,18 +1024,16 @@ private fun LiveCard(hub: MotionHub, settings: MotionSettings) {
             ) { Text("Allow display over other apps") }
         } else if (on) {
             Text(
-                "Try it: close your phone and open it again. Android doesn't let apps draw over the lock screen, so if " +
-                    "it's locked, the animation plays as you unlock it.",
+                if (unrestricted) {
+                    "Try it: close your phone and open it again. If it's locked, the animation plays as you unlock it."
+                } else {
+                    "To save battery, your phone may stop the animation. Let Foldate run unrestricted to keep it on; it " +
+                        "only works while the hinge moves."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = soft,
             )
             if (!unrestricted) {
-                Text(
-                    "To save battery, your phone may stop Foldate in the background, and the animation with it. " +
-                        "Letting it run unrestricted keeps it on; it only works while the hinge moves.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = soft,
-                )
                 Button(onClick = { askUnrestricted(context) }, colors = onWhite) { Text("Keep it running") }
             }
         }
@@ -1222,7 +1062,10 @@ internal fun GuideLookPicker(hub: MotionHub) {
     val setLook: (VeilLook) -> Unit = { l -> hub.settings.update { it.copy(unfold = l) } }
     OnThisPhone(hub) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoopPreview(look) }
+            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val screen = LocalInnerScreen.current
+                LoopPreview(look, minOf(maxWidth, screen.previewWidth(360.dp)) / screen.aspect)
+            }
             Section(title = "Animation") {
                 Spacer(Modifier.height(12.dp))
                 StyleGrid(look, settings.customs, setLook, onNew = null)
@@ -1230,7 +1073,7 @@ internal fun GuideLookPicker(hub: MotionHub) {
             }
         }
     }
-    MaterialSection(look, setLook)
+    MaterialSection(look, title = "Glass and color", setLook)
     Section {
         SwitchRow(
             "Animate folding too",
@@ -1252,11 +1095,8 @@ private fun liveLine(on: Boolean, status: LiveStatus): String = when {
 
 /** How quickly the inner screen wakes, on phones that let Foldate wake it. */
 @Composable
-private fun SpeedSection(hub: MotionHub, settings: MotionSettings) {
-    val status by hub.status.collectAsStateWithLifecycle()
-    // Until the animation has started, Foldate can't tell whether this phone allows it.
-    if (status.connected && !status.canSwitch) return
-    Section(title = "Speed") {
+internal fun SpeedSection(hub: MotionHub, settings: MotionSettings) {
+    Section {
         SwitchRow(
             "Wake the inner screen early",
             settings.earlyWake,
@@ -1274,12 +1114,11 @@ private fun SpeedSection(hub: MotionHub, settings: MotionSettings) {
 
 /** Debug builds: the last few folds and unfolds, and what the service is doing, for when something seems off. */
 @Composable
-private fun ActivitySection(hub: MotionHub) {
+internal fun ActivitySection(hub: MotionHub) {
     val status by hub.status.collectAsStateWithLifecycle()
     val reports by hub.reports.collectAsStateWithLifecycle()
     var details by rememberSaveable { mutableStateOf(false) }
-    if (reports.isEmpty() && !status.running) return
-    Section(title = "Recent folds and unfolds") {
+    Section {
         if (reports.isEmpty()) {
             SettingRow("None yet", subtitle = "Close and open your phone, and each one shows up here")
         }
@@ -1315,9 +1154,9 @@ private fun ActivitySection(hub: MotionHub) {
 private val HUES = listOf(0f, 60f, 120f, 180f, 240f, 300f, 359.9f).map { Color.hsv(it, 1f, 1f) }
 
 /** This phone's inner screen, so previews have its shape. */
-private val LocalInnerScreen = compositionLocalOf { InnerScreen() }
+internal val LocalInnerScreen = compositionLocalOf { InnerScreen() }
 
-private val InnerScreen.aspect get() = width.toFloat() / height
+internal val InnerScreen.aspect get() = width.toFloat() / height
 
 /** As wide as [most] on a wide screen like the Fold 8's; a taller one is narrower, so it takes about as much room. */
 private fun InnerScreen.previewWidth(most: Dp): Dp = minOf(most, most * 0.8f * aspect)

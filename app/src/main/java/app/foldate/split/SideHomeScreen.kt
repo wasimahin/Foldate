@@ -220,7 +220,7 @@ fun SideHomeScreen(
                 }
                 if (all != null && shown.isEmpty()) {
                     Text(
-                        if (query.isBlank()) "No apps chosen yet. Pick them in Foldate, under Split." else "No apps called “${query.trim()}”",
+                        if (query.isBlank()) "No apps chosen yet. Pick them in Foldate, under Split > Apps." else "No apps called “${query.trim()}”",
                         color = Ink.copy(alpha = 0.85f),
                         style = TextStyle(fontSize = 15.sp, shadow = LabelShadow),
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp),

@@ -5,6 +5,25 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0-beta.8] - 2026-12-26
+
+Every tab now works like Cover: a short menu with one page per topic, so settings are quick to find. And Foldate keeps your
+page when you fold or open the phone.
+
+### Changed
+- **Flow, Split and About are as easy to get around as Cover.** Each is a short menu that shows what everything is set to, with
+  one page per topic instead of one long list. On the inner screen the menu stays beside the page.
+- **Flow:** the preview plays by itself when you change the animation, and stays in view while you do. Making your own
+  animation has its own page.
+- **Split:** Side Home is customized right there, so there's no separate screen for it any more. **Layout**, **Apps**,
+  **Widgets** and **Background** each have a page, with Side Home in view above them. The bars and the tile are under **Opening
+  it**.
+- **About:** updates, help, the project and its licences each have their place, and an update that's ready is right at the top.
+
+### Fixed
+- Folding or opening your phone while you're in Foldate no longer takes you back to the start: the page you're on stays open,
+  with whatever you were halfway through.
+
 ## [0.5.0-beta.7] - 2026-12-26
 
 Widgets for Side Home and the cover screen, made for foldables. Music modes that move to what you play. And the animation no
@@ -297,7 +316,8 @@ Your cover screen gets a job while the phone is open, folding is smoother, and S
 ### Added
 - First test build: Fit tab (which apps fill the inner screen) and the Hinge probe.
 
-[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.7...HEAD
+[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.8...HEAD
+[0.5.0-beta.8]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.8
 [0.5.0-beta.7]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.7
 [0.5.0-beta.6]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.6
 [0.5.0-beta.5.1]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.5.1

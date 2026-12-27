@@ -93,7 +93,7 @@ no account.
 
   ![Three customized Side Homes: your picture with only your picks, a simple list, and small icons with your own dock](docs/images/side-home-custom.png)
 
-- Don't want the bars? Turn off **Bars under each half** in the Split tab; the tile still works.
+- Don't want the bars? Turn off **Bars under each half** in **Split > Opening it**; the tile still works.
 - **App pairs:** save the apps you use together, then open both in split screen with one tap: from the Split tab,
   from Foldate's icon (touch and hold it) or from the pair's own icon on your home screen.
 - On Samsung phones, tips for One UI's own split screen, including the gestures that are off on new phones and **Multi window for all
@@ -169,7 +169,7 @@ You can also move the Side Home tile to the front of Quick Settings, so it's alw
 Foldate gets its updates from this project's [releases](https://github.com/wasimahin/Foldate/releases). It looks for a new
 version when you open it and about twice a day in the background. You choose what happens next:
 
-- **Let it update itself.** Turn on **About > Update by itself** (the guide offers it too) and allow Foldate to install
+- **Let it update itself.** Turn on **About > Updates > Update by itself** (the guide offers it too) and allow Foldate to install
   its updates when Android asks. New versions then install at a quiet moment, such as overnight, about a day after they
   come out. A notification says what's new.
 - **Or do it yourself.** A notification says when a version is out and what's in it; tap **Update** on it, or in Foldate.
@@ -182,7 +182,7 @@ phone blocks the install (Samsung's Auto Blocker may, while it's on), Foldate te
 checking off, or opt out of betas, in **About**; **About > What's new** shows what the version you have brought.
 
 **On 0.5.0-beta.4 or earlier and no update showing?** Those versions could miss one for days. Open
-**About > Check now**, or download the latest release from the page above and install it over the old one. Your settings
+**About > Updates > Check now**, or download the latest release from the page above and install it over the old one. Your settings
 stay.
 
 ## How it follows the hinge
@@ -234,7 +234,7 @@ estimate above on Samsung phones. If you installed Shizuku only for Foldate, you
 
 Tried it on another phone? [Tell us how it went](https://github.com/wasimahin/Foldate/issues/new/choose).
 
-**The animation opens the wrong way.** Under **Flow > Animation**, choose a **Direction**: with the fold, side to side, or
+**The animation opens the wrong way.** Under **Flow > Unfolding**, choose a **Direction**: with the fold, side to side, or
 up and down. Please also report it with your model, since Foldate should get this right by itself.
 
 **Does it drain the battery?** For the fold animation, Foldate listens to events Android already sends and draws only

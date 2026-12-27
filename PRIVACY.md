@@ -6,9 +6,9 @@ your phone, unless you share it yourself.
 ## Network
 
 Foldate's only network use is updating itself: it asks `api.github.com` for this project's release list and downloads
-the APK from GitHub when you tap **Update**, or by itself if you turn on **About > Update by itself**. It checks when you
+the APK from GitHub when you tap **Update**, or by itself if you turn on **About > Updates > Update by itself**. It checks when you
 open Foldate and about twice a day in the background. GitHub sees the request like any web request (your IP address and
-that it came from Foldate). Turn it all off in **About > Check automatically**.
+that it came from Foldate). Turn it all off in **About > Updates > Check automatically**.
 
 ## Permissions
 
@@ -93,5 +93,5 @@ your next alarm, to show it, and doesn't keep it.
 Settings, your Side Home layouts, your app pairs and the apps you've opened from Side Home (for its dock) are stored in
 Foldate's own storage. Foldate never sends them anywhere. Android's own backup (to your Google account, or to a new
 phone when you move over) includes these, the apps you've opened from Side Home among them, as it does for other
-apps' settings, if you have backup turned on. **Split > Customize Side Home > Forget opened apps** clears that list. Uninstalling
+apps' settings, if you have backup turned on. **Split > Apps > Forget opened apps** clears that list. Uninstalling
 Foldate deletes everything from the phone.

@@ -283,7 +283,7 @@ private fun Options(container: AppContainer, placed: PlacedWidget, onBusy: (Bool
                     }
                     RowDivider()
                 }
-                LinkRow(if (pairs.isEmpty()) "Make a pair" else "Your pairs", subtitle = "Two apps that open side by side") { context.startActivity(MainActivity.splitSetup(context)) }
+                LinkRow(if (pairs.isEmpty()) "Make a pair" else "Your pairs", subtitle = "Two apps that open side by side") { context.startActivity(MainActivity.appPairs(context)) }
             }
         }
         Kind.CLOCK, Kind.CALENDAR, Kind.YEAR, Kind.BATTERY -> Unit

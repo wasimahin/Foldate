@@ -235,7 +235,7 @@ fun LinkRow(title: String, icon: ImageVector? = null, subtitle: String? = null, 
 
 /** A row of a menu: what it's about, what it's set to, and a chevron. [selected]: its page is open beside the menu. */
 @Composable
-fun MenuRow(title: String, icon: ImageVector, value: String, selected: Boolean = false, onClick: () -> Unit) {
+fun MenuRow(title: String, icon: ImageVector, value: String, selected: Boolean = false, external: Boolean = false, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val bg by animateColorAsState(if (selected) c.primary.copy(alpha = 0.12f) else Color.Transparent, tween(180), label = "menu")
     Row(
@@ -255,7 +255,7 @@ fun MenuRow(title: String, icon: ImageVector, value: String, selected: Boolean =
             value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.End,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        Icon(FoldIcons.ChevronRight, null, tint = c.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        Icon(if (external) FoldIcons.Open else FoldIcons.ChevronRight, null, tint = c.onSurfaceVariant, modifier = Modifier.size(16.dp))
     }
 }
 

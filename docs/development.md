@@ -94,7 +94,7 @@ it).
 The `bridge` build type (`./gradlew assembleBridge`) is the release app wired to a script on a Mac over USB, for exact hinge readings. It's for developing and measuring live mode; it never updates itself. Build it, then:
 
 1. Install it: `adb install -r app/build/outputs/apk/bridge/app-bridge.apk`.
-2. In Foldate, Flow > Animation: tap **Allow display over other apps**, then turn on **Fold animation**.
+2. In Foldate, on the Flow tab: tap **Allow display over other apps**, then turn on **Fold animation**.
 3. With the phone on USB, start the bridge on the Mac and leave it running:
 
 ```bash

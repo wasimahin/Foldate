@@ -13,7 +13,7 @@ week. Fixes ship as a new release, and the advisory is published once most users
 ## Supported versions
 
 Only the latest release gets security fixes. Foldate offers updates in the app, and installs them by itself for people who
-turn that on (**About > Update by itself**).
+turn that on (**About > Updates > Update by itself**).
 
 ## What Foldate may do to the screens
 
@@ -27,7 +27,7 @@ app through it, do more is a security bug.
 **Foldate split screen** (`app/src/main/java/app/foldate/split/SplitAccess.kt`, configured in
 `app/src/main/res/xml/split_access.xml`) is optional and only:
 
-- listens for window changes, and only while the bars are on (Split tab) or the Side Home tile is in Quick Settings;
+- listens for window changes, and only while the bars are on (**Split > Opening it**) or the Side Home tile is in Quick Settings;
 - reads where windows are, which app each belongs to, and the split divider's controls (for Full screen and Swap);
 - draws a bar under each half of a split, and passes a tap on a bar on to the app under it, at the same spot;
 - when you swipe up a bar or tap the Side Home tile, plays the drag that places Side Home, or taps the divider's

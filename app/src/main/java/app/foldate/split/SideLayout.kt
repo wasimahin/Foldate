@@ -68,6 +68,10 @@ data class SideLayout(
         arrange = other.arrange, icons = other.icons, columns = other.columns, labels = other.labels, search = other.search, dock = other.dock,
     )
 
+    /** The name of the saved layout it is, or of the one of Foldate's it's arranged like. */
+    fun called(saved: List<SideLayout>): String =
+        saved.firstOrNull { it == this }?.name ?: PRESETS.firstOrNull { arrangedLike(it) == this }?.name ?: "Yours"
+
     fun encode(): String = listOf(
         "name" to name, "arrange" to arrange.name, "icons" to icons.name, "columns" to "$columns", "labels" to "$labels",
         "search" to search.name, "dock" to dock.name, "dockApps" to dockApps.joinToString(","), "show" to show.name,

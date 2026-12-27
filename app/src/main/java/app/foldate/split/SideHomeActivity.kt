@@ -127,7 +127,7 @@ class SideHomeActivity : ComponentActivity() {
                     },
                     onCustomize = {
                         launched = true
-                        startActivity(MainActivity.sideHomeEditor(this))
+                        startActivity(MainActivity.sideHomeLayout(this))
                     },
                     onOpen = ::openFromWidget,
                     onPair = ::openPair,

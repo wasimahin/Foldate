@@ -47,10 +47,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,11 +87,12 @@ import app.foldate.motion.palette
 import app.foldate.guide.FirstRunGuide
 import app.foldate.guide.Guide
 import app.foldate.split.PairLauncher
-import app.foldate.split.SplitScreen
+import app.foldate.split.SplitPage
+import app.foldate.split.SplitTab
 import app.foldate.ui.FoldIcons
 import app.foldate.ui.theme.FoldateTheme
 import app.foldate.ui.theme.brandBrush
-import app.foldate.update.AboutScreen
+import app.foldate.update.AboutTab
 import app.foldate.update.UpdatePrompt
 import app.foldate.update.UpdateState
 import app.foldate.update.Updater
@@ -96,7 +101,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    /** A page asked for by whatever opened Foldate (the Side Home tile opens Split, to set it up). */
+    /** A page of Split asked for by whatever opened Foldate (the Side Home tile opens the one to set it up on). */
     private val askedFor = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -146,15 +151,18 @@ class MainActivity : ComponentActivity() {
         @SuppressLint("StaticFieldLeak")
         private var debugOverlay: VeilOverlay? = null
 
-        /** Opens Foldate on the Split page, where Side Home is set up. */
-        fun splitSetup(context: Context): Intent = Intent(context, MainActivity::class.java)
+        /** Opens Foldate where Side Home is set up. */
+        fun sideHomeSetup(context: Context): Intent = split(context, SplitPage.WAYS)
+
+        /** Opens Foldate where Side Home is customized. */
+        fun sideHomeLayout(context: Context): Intent = split(context, SplitPage.LAYOUT)
+
+        /** Opens Foldate on the app pairs. */
+        fun appPairs(context: Context): Intent = split(context, SplitPage.PAIRS)
+
+        private fun split(context: Context, page: SplitPage): Intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(EXTRA_PAGE, Dest.SPLIT.name)
-
-        /** Opens Foldate on Side Home's Customize page. */
-        fun sideHomeEditor(context: Context): Intent = splitSetup(context).putExtra(EXTRA_PAGE, SIDE_HOME_EDITOR)
-
-        internal const val SIDE_HOME_EDITOR = "side_home_editor"
+            .putExtra(EXTRA_PAGE, page.name)
     }
 
     /** Debug builds only: `am start ... --ef freeze 0.35 [--ef speed 3]` holds the preview at one moment. */
@@ -202,6 +210,12 @@ private enum class Dest(val title: String, val icon: ImageVector) {
     ABOUT("About", FoldIcons.Info),
 }
 
+/** Keeps which page is open in each tab. */
+private val OPEN_PAGES = listSaver<SnapshotStateMap<String, String>, String>(
+    save = { map -> map.flatMap { listOf(it.key, it.value) } },
+    restore = { list -> mutableStateMapOf<String, String>().apply { list.chunked(2).forEach { (tab, page) -> put(tab, page) } } },
+)
+
 /** A place in the navigation: one of Foldate's own, or (debug builds only) a testing page. */
 private class NavItem(val key: String, val title: String, val icon: ImageVector)
 
@@ -211,7 +225,8 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
     val windowSize = LocalWindowInfo.current.containerSize
     val context = LocalContext.current
     var dest by rememberSaveable { mutableStateOf(Dest.FLOW.name) }
-    var sideHomeEditor by rememberSaveable { mutableStateOf(false) }
+    // The page open in each tab; a tab that isn't here shows its menu.
+    val open = rememberSaveable(saver = OPEN_PAGES) { mutableStateMapOf() }
     // The first-run guide, once; About opens it again.
     var guide by rememberSaveable { mutableStateOf(!Guide.done(context)) }
     if (guide) {
@@ -230,8 +245,11 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
     }
     LaunchedEffect(askedFor) {
         if (askedFor != null) {
-            sideHomeEditor = askedFor == MainActivity.SIDE_HOME_EDITOR
-            dest = if (sideHomeEditor) Dest.SPLIT.name else askedFor
+            // Anything can open Foldate and ask, so only for a page there is.
+            if (SplitPage.entries.any { it.name == askedFor }) {
+                open[Dest.SPLIT.name] = askedFor
+                dest = Dest.SPLIT.name
+            }
             onAnswered()
         }
     }
@@ -247,16 +265,26 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
             dev.mapIndexed { i, p -> NavItem("dev$i", p.title, p.icon) } +
             NavItem(Dest.ABOUT.name, Dest.ABOUT.title, Dest.ABOUT.icon)
     }
-    val page: @Composable () -> Unit = {
-        Crossfade(dest, animationSpec = tween(200), label = "page") { d ->
-            when (d) {
-                Dest.FLOW.name -> FlowTab(container.motion, wide)
-                Dest.COVER.name -> CoverTab(container, wide)
-                Dest.SPLIT.name -> SplitScreen(container, customizing = sideHomeEditor, onCustomize = { sideHomeEditor = it })
-                Dest.ABOUT.name -> AboutScreen(container, onGuide = { guide = true })
-                else -> dev.getOrNull(d.removePrefix("dev").toIntOrNull() ?: -1)?.content?.invoke()
+    // Moved, not made again, when the phone is folded or opened: whatever was open stays open, as it was.
+    val page = remember {
+        movableContentOf<Boolean> { isWide ->
+            Crossfade(dest, animationSpec = tween(200), label = "page") { d ->
+                val chosen = open[d]
+                val choose: (String?) -> Unit = { if (it == null) open -= d else open[d] = it }
+                when (d) {
+                    Dest.FLOW.name -> FlowTab(container.motion, isWide, chosen, choose)
+                    Dest.COVER.name -> CoverTab(container, isWide, chosen, choose)
+                    Dest.SPLIT.name -> SplitTab(container, isWide, chosen, choose)
+                    Dest.ABOUT.name -> AboutTab(container, isWide, chosen, choose, onGuide = { guide = true })
+                    else -> dev.getOrNull(d.removePrefix("dev").toIntOrNull() ?: -1)?.content?.invoke()
+                }
             }
         }
+    }
+    val go: (String) -> Unit = { key ->
+        // Under the screen, a tab always leads to its menu. Beside the page, the menu is there anyway.
+        if (!wide) open -= key
+        dest = key
     }
     val c = MaterialTheme.colorScheme
     if (wide) {
@@ -272,7 +300,7 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
                         if (d.key == Dest.ABOUT.name) Spacer(Modifier.weight(1f))
                         NavigationRailItem(
                             selected = dest == d.key,
-                            onClick = { dest = d.key },
+                            onClick = { go(d.key) },
                             icon = { DestIcon(d.icon, badge && d.key == Dest.ABOUT.name) },
                             label = { Text(d.title) },
                             colors = NavigationRailItemDefaults.colors(
@@ -290,7 +318,7 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
                         .weight(1f)
                         .fillMaxHeight()
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End)),
-                ) { page() }
+                ) { page(true) }
             }
         }
     } else {
@@ -301,7 +329,7 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
                     items.forEach { d ->
                         NavigationBarItem(
                             selected = dest == d.key,
-                            onClick = { dest = d.key },
+                            onClick = { go(d.key) },
                             icon = { DestIcon(d.icon, badge && d.key == Dest.ABOUT.name) },
                             label = { Text(d.title) },
                             colors = NavigationBarItemDefaults.colors(
@@ -314,7 +342,7 @@ private fun FoldateRoot(container: AppContainer, askedFor: String?, onAnswered: 
                 }
             },
         ) { padding ->
-            Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) { page() }
+            Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) { page(false) }
         }
     }
 }

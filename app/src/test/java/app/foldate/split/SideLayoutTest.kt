@@ -62,4 +62,16 @@ class SideLayoutTest {
         }
         assertEquals("the first is Side Home as it always was", SideLayout(), SideLayout().arrangedLike(SideLayout.PRESETS.first()))
     }
+
+    @Test
+    fun aLayoutIsCalledWhatItWasSavedAsOrWhatItsArrangedLike() {
+        val classic = SideLayout()
+        assertEquals("Classic", classic.called(emptyList()))
+        // The apps and the background don't change what it's called; the arrangement does.
+        assertEquals("Classic", classic.copy(picked = listOf("a"), back = SideBack.PICTURE).called(emptyList()))
+        assertEquals("Yours", classic.copy(icons = SideIcons.LARGE).called(emptyList()))
+        val mine = classic.copy(name = "Work", icons = SideIcons.LARGE)
+        assertEquals("Work", mine.called(listOf(mine)))
+        assertEquals("Yours", mine.copy(labels = false).called(listOf(mine)))
+    }
 }

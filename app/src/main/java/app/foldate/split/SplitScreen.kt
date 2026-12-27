@@ -36,12 +36,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -76,8 +78,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.foldate.AppContainer
 import app.foldate.R
@@ -85,8 +85,6 @@ import app.foldate.ui.FoldIcons
 import app.foldate.ui.Hint
 import app.foldate.ui.IconCache
 import app.foldate.ui.LinkRow
-import app.foldate.ui.PageColumn
-import app.foldate.ui.PageHeader
 import app.foldate.ui.RowDivider
 import app.foldate.ui.Section
 import app.foldate.ui.SettingRow
@@ -95,9 +93,9 @@ import app.foldate.ui.SwitchRow
 import app.foldate.ui.theme.brandBrush
 import kotlin.math.min
 
-/** Split: Side Home beside any app, pairs that open side by side in one tap, and tips for One UI's own split screen. */
+/** Two apps that open side by side in one tap: making one, and the ones there are. */
 @Composable
-fun SplitScreen(container: AppContainer, customizing: Boolean, onCustomize: (Boolean) -> Unit) {
+internal fun PairsPage(container: AppContainer) {
     val store = container.pairs
     val launchables = container.launchables
     val icons = container.iconCache
@@ -110,68 +108,47 @@ fun SplitScreen(container: AppContainer, customizing: Boolean, onCustomize: (Boo
     var left by rememberSaveable { mutableStateOf<String?>(null) }
     var right by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf<Int?>(null) }
-    if (customizing) {
-        SideHomeEditor(container) { onCustomize(false) }
-        return
+
+    Section(
+        title = "New pair",
+        footer = "One tap opens both: from here, from Foldate's icon (touch and hold it) or from the pair's own " +
+            "icon on your home screen.",
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Slot("Left", left, ::label, icons, Modifier.weight(1f)) { picking = 0 }
+                Slot("Right", right, ::label, icons, Modifier.weight(1f)) { picking = 1 }
+            }
+            val ready = left != null && right != null && left != right
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = ready,
+                    onClick = {
+                        store.add(AppPair(left!!, right!!))
+                        left = null
+                        right = null
+                    },
+                ) { Text("Save pair") }
+                FilledTonalButton(enabled = ready, onClick = { PairLauncher.open(context, AppPair(left!!, right!!)) }) {
+                    Text("Open now")
+                }
+            }
+            if (left != null && left == right) {
+                Text(
+                    "Pick two different apps.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
-
-    PageColumn {
-        PageHeader("Split", "Two apps side by side, and a home screen for either half")
-
-        SideHomeCard()
-        SideHomeSection(container.sideHome)
-        Section {
-            LinkRow(
-                "Customize Side Home",
-                icon = FoldIcons.Edit,
-                subtitle = "Widgets, your own layout, the background and choice of apps",
-            ) { onCustomize(true) }
-        }
-
-        Section(
-            title = "New pair",
-            footer = "One tap opens both: from here, from Foldate's icon (touch and hold it) or from the pair's own " +
-                "icon on your home screen.",
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Slot("Left", left, ::label, icons, Modifier.weight(1f)) { picking = 0 }
-                    Slot("Right", right, ::label, icons, Modifier.weight(1f)) { picking = 1 }
-                }
-                val ready = left != null && right != null && left != right
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        enabled = ready,
-                        onClick = {
-                            store.add(AppPair(left!!, right!!))
-                            left = null
-                            right = null
-                        },
-                    ) { Text("Save pair") }
-                    FilledTonalButton(enabled = ready, onClick = { PairLauncher.open(context, AppPair(left!!, right!!)) }) {
-                        Text("Open now")
-                    }
-                }
-                if (left != null && left == right) {
-                    Text(
-                        "Pick two different apps.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+    if (pairs.isNotEmpty()) {
+        Section(title = "Your pairs") {
+            pairs.forEachIndexed { i, pair ->
+                if (i > 0) RowDivider()
+                PairCard(pair, ::label, icons, store)
             }
         }
-
-        if (pairs.isNotEmpty()) {
-            Section(title = "Your pairs") {
-                pairs.forEachIndexed { i, pair ->
-                    if (i > 0) RowDivider()
-                    PairCard(pair, ::label, icons, store)
-                }
-            }
-        }
-
-        SplitTips()
     }
 
     picking?.let { side ->
@@ -187,9 +164,12 @@ fun SplitScreen(container: AppContainer, customizing: Boolean, onCustomize: (Boo
     }
 }
 
-/** Side Home, shown working: one app on screen, a tap on the Side Home tile, and Side Home opening beside it. */
+/**
+ * Side Home, shown working: one app on screen, a tap on the Side Home tile, and Side Home opening beside it.
+ * [onSetUp], while it still needs setting up, goes to where that's done.
+ */
 @Composable
-private fun SideHomeCard() {
+internal fun SideHomeCard(onSetUp: (() -> Unit)? = null) {
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
@@ -204,27 +184,34 @@ private fun SideHomeCard() {
         if (maxWidth >= WIDE_CARD) {
             // The inner screen: the picture beside the words.
             Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { SideHomeText() }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { SideHomeText(onSetUp) }
                 SideHomeDemo(demo.size(width = 240.dp, height = 196.dp))
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 SideHomeDemo(demo.fillMaxWidth().height(150.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { SideHomeText() }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { SideHomeText(onSetUp) }
             }
         }
     }
 }
 
 @Composable
-private fun SideHomeText() {
+private fun SideHomeText(onSetUp: (() -> Unit)?) {
     Text("Side Home", style = MaterialTheme.typography.titleLarge, color = Color.White)
     Text(
-        "A home screen for half the screen. In a split, swipe up the bar under one half and just that half goes to " +
-            "Side Home. Or tap Side Home in Quick Settings: the app you're using moves over and Side Home opens beside it.",
+        "A home screen for half the screen. In a split, swipe up the bar under one half, or tap Side Home in Quick " +
+            "Settings to open it beside the app you're using.",
         style = MaterialTheme.typography.bodyMedium,
         color = Color.White.copy(alpha = 0.82f),
     )
+    if (onSetUp != null) {
+        Button(
+            onClick = onSetUp,
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF2A37B4)),
+            modifier = Modifier.padding(top = 8.dp),
+        ) { Text("Set it up") }
+    }
 }
 
 /**
@@ -396,12 +383,10 @@ private fun ease(x: Float) = x * x * (3f - 2f * x)
 
 /** Side Home's setup, once (Foldate's accessibility service), and its ways in: the bars under a split, and the tile. */
 @Composable
-private fun SideHomeSection(sideHome: SideHomeSettings) {
+internal fun WaysPage(sideHome: SideHomeSettings, accessOn: Boolean) {
     val context = LocalContext.current
     val settings by sideHome.state.collectAsStateWithLifecycle()
     val connected by SplitAccess.connected.collectAsStateWithLifecycle()
-    var accessOn by remember { mutableStateOf(SplitAccess.enabled(context)) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { accessOn = SplitAccess.enabled(context) }
 
     if (!accessOn) {
         Section(title = "Set up, once") {
@@ -425,7 +410,6 @@ private fun SideHomeSection(sideHome: SideHomeSettings) {
     }
 
     Section(
-        title = "Open Side Home",
         footer = "With the tile in a split, each half gets its own Side Home: tap Back on the side you want to keep, " +
             "and pick an app on the other. On the home screen, the tile opens Side Home in both halves.",
     ) {
@@ -473,11 +457,12 @@ internal fun addTile(context: Context, sideHome: SideHomeSettings) {
     if (!asked) toast(context, "Add it yourself: open Quick Settings, tap the pencil, and drag Side Home in")
 }
 
-/** One UI's own split screen does a lot, but its best parts are off by default or hard to find. */
+/** How to get more from One UI's own split screen. */
 @Composable
-private fun SplitTips() {
+internal fun TipsPage() {
     val context = LocalContext.current
-    Section(title = "One UI's split screen") {
+    Hint("One UI's own split screen does a lot, but its best parts are off by default or hard to find.", Modifier.padding(horizontal = 4.dp))
+    Section {
         SettingRow(
             "Swipe in with two fingers",
             subtitle = "Turn on Settings > Advanced features > Multi window > Swipe for split screen; it's off on new " +
@@ -529,7 +514,7 @@ private fun Slot(side: String, pkg: String?, label: (String) -> String, icons: I
             }
             Column {
                 Text(side, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(pkg?.let(label) ?: "Choose an app", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(pkg?.let(label) ?: "Choose", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -609,6 +594,7 @@ internal fun AppPicker(apps: List<Launchable>?, icons: IconCache, onDismiss: () 
                         ListItem(
                             headlineContent = { Text(app.label) },
                             leadingContent = { PickerIcon(app.pkg, icons, 36.dp) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.clickable { onPick(app.pkg) },
                         )
                     }
