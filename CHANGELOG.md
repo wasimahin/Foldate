@@ -297,7 +297,9 @@ Your cover screen gets a job while the phone is open, folding is smoother, and S
 ### Added
 - First test build: Fit tab (which apps fill the inner screen) and the Hinge probe.
 
-[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.5.1...HEAD
+[Unreleased]: https://github.com/wasimahin/Foldate/compare/v0.5.0-beta.7...HEAD
+[0.5.0-beta.7]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.7
+[0.5.0-beta.6]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.6
 [0.5.0-beta.5.1]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.5.1
 [0.5.0-beta.4]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.4
 [0.5.0-beta.3]: https://github.com/wasimahin/Foldate/releases/tag/v0.5.0-beta.3
